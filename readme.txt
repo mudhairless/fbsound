@@ -69,14 +69,33 @@ respective licenses.
     * various authors and contributors
 
 
-TODO
-====
-- documentation for using static versus dynamic libraries
-- develop and test changes for linux (currently only win32 tested)
+Building
+========
+Use the makefile from the source folder. TARGET selects the platform and
+SHARED switches between static and shared libraries.
+
+  make TARGET=lin64                 static libs in lib/lin64/
+  make TARGET=lin64 SHARED=1        shared libs in bin/lin64/
+  make TARGET=lin64 tests           static libs and the test programs
+  make TARGET=lin64 clean           remove static and shared artifacts
+
+Other targets are win32, win64 and lin32. Put local build options in
+config.mk (gitignored), for example:
+
+  FBCFLAGS += -d NO_MP3
+  FBCFLAGS += -d NO_PLUG_PIPEWIRE
+
+Plugin switches are NO_PLUG_ALSA, NO_PLUG_PIPEWIRE, NO_PLUG_DSP and
+NO_PLUG_ARTS on Linux, plus NO_PLUG_DS and NO_PLUG_MM on Windows. The
+PipeWire plugin links against libpipewire-0.3; disable it with
+NO_PLUG_PIPEWIRE when that library is not available.
 
 
 Original Release Notices (on www.freebasic.net)
 ===============================================
+These notices are historical. They refer to buildlib scripts that were
+replaced by the makefile above.
+
 In order from newest to oldest.
 
 fbsound 1.2 Windows/Linux (sid wav mp3 ogg mod it xm s3m)
@@ -106,10 +125,12 @@ On Windows 64-bit you need only:
 fbsound-64.dll and fbsound-mm-64.dll
 
 On Linux 32-bit you need only:
-libfbsound-32.so and libfbsound-alsa-32.so
+libfbsound-32.so, libfbsound-pipewire-32.so and libfbsound-alsa-32.so
 
 On Linux 64-bit you need only:
-libfbsound-64.so and libfbsound-alsa-64.so
+libfbsound-64.so, libfbsound-pipewire-64.so and libfbsound-alsa-64.so
+
+PipeWire is tried first, ALSA is the fallback if no PipeWire server is running.
 
 Ofcourse the include file "fbsound_dynamic.bi" on all systems :-)
 

@@ -15,6 +15,10 @@
 
 #if __FB_OUT_DLL__ = 0
 namespace fbsound.plug_alsa
+	extern "c"
+		extern required as long
+		dim shared required as long
+	end extern
 #endif
 
 #define MAX_BUFFERS 256
@@ -66,8 +70,8 @@ function AlsaWrite() as integer
         case _ESTRPIPE ' suspend+=1
           do
             ret = snd_pcm_resume(_Me.hDevice)
-            if ret=EAGAIN then sleep 1
-          loop while ret= EAGAIN
+            if ret=_EAGAIN then sleep 1
+          loop while ret= _EAGAIN
           if (ret < 0) then
             ret = snd_pcm_prepare(_Me.hDevice)
             if (ret < 0) then 
@@ -596,7 +600,7 @@ sub ctor_plug_alsa_init cdecl () FBS_MODULE_REGISTER_CDTOR
 			procptr(_plug_alsa_init), _
 			procptr(_plug_alsa_exit), _
 			@"plug_alsa", _
-			fbsound.cdtor.MODULE_PLUGIN, _
+			fbsound.cdtor.MODULE_PLUGIN1, _
 			procptr(plug_filler_ds) _
 		)
 	dprint( __FUNCTION__ )

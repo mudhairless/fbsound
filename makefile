@@ -7,8 +7,8 @@
 #   DEBUG=1        generate debug information
 #   TARGET=win32   build for win32 x86
 #   TARGET=win64   build for win32 x86_64
-#   TARGET=win32   build for linux x86
-#   TARGET=win64   build for linux x86_64
+#   TARGET=lin32   build for linux x86
+#   TARGET=lin64   build for linux x86_64
 #   SHARED=1       build as shared libraries, and set the usage for tests
 #
 # compile options that control building of tests
@@ -16,48 +16,43 @@
 #   -d FBSOUND_USE_STATIC
 #
 
-FBC       = fbc
-CMD_MKDIR = mkdir.exe
-CMD_RM    = rm.exe
-CMD_ECHO  = @printf.exe "%s\r\n"
+# Shell commands run on the host while fbc does the cross compiling to TARGET.
+# Detect the host once so this makefile works from Windows (cmd.exe, MSYS,
+# Git Bash) and from Linux, regardless of TARGET.
+ifeq ($(OS),Windows_NT)
+    HOST_OS := windows
+else
+    HOST_OS := $(shell uname -s 2>/dev/null)
+    ifneq (,$(filter MINGW% MSYS% CYGWIN%,$(HOST_OS)))
+        HOST_OS := windows
+    else
+        HOST_OS := unix
+    endif
+endif
+
+FBC = fbc
+ifeq ($(HOST_OS),windows)
+    CMD_MKDIR = mkdir.exe
+    CMD_RM    = rm.exe
+    CMD_ECHO  = @printf.exe "%s\r\n"
+else
+    CMD_MKDIR = mkdir
+    CMD_RM    = rm
+    CMD_ECHO  = @echo
+endif
 
 FBCFLAGS += -w pedantic -mt -gen gcc -asm intel
+PICFLAGS :=
 
 -include config.mk
 
+# Every build artifact depends on config.mk so changing local options
+# rebuilds everything instead of leaving objects built with stale flags.
+CONFIG_MK := $(wildcard config.mk)
+
 ifdef DEBUG
-	FBCFLAGS += -g
+    FBCFLAGS += -g
 endif
-
-ifeq ($(TARGET),win32)
-    FBCFLAGS += -target win32 -arch 686
-    # FBCFLAGS += -gen gas
-    TARGET_OS := win32
-    TARGET_CPU := x86
-    BITS := 32
-else ifeq ($(TARGET),win64)
-    FBCFLAGS += -target win64 -arch x86_64
-    # FBCFLAGS += -gen gcc
-    TARGET_OS := win32
-    TARGET_CPU := x86_64
-    BITS := 64
-else ifeq ($(TARGET),lin32)
-    FBCFLAGS += -target linux -arch 686
-    # FBCFLAGS += -gen gas
-    TARGET_OS := linux
-    TARGET_CPU := x86
-    BITS := 32
-else ifeq ($(TARGET),lin64)
-    FBCFLAGS += -target linux -arch x86_64 -pic
-    # FBCFLAGS += -gen gcc
-    TARGET_OS := linux
-    TARGET_CPU := x86_64
-    BITS := 64
-else
-    $(error need TARGET=win32|win64)
-endif
-
-FBCFLAGS += -i $(INCDIR)
 
 SRCDIR := ./src
 LIBDIR := ./lib/$(TARGET)
@@ -65,112 +60,180 @@ BINDIR := ./bin/$(TARGET)
 INCDIR := ./inc
 TSTDIR := ./tests
 
+ifeq ($(TARGET),win32)
+    FBCFLAGS += -target win32 -arch 686
+    TARGET_OS := win32
+    TARGET_CPU := x86
+    BITS := 32
+else ifeq ($(TARGET),win64)
+    FBCFLAGS += -target win64 -arch x86_64
+    TARGET_OS := win32
+    TARGET_CPU := x86_64
+    BITS := 64
+else ifeq ($(TARGET),lin32)
+    FBCFLAGS += -target linux -arch 686
+    TARGET_OS := linux
+    TARGET_CPU := x86
+    BITS := 32
+else ifeq ($(TARGET),lin64)
+    FBCFLAGS += -target linux -arch x86_64
+    PICFLAGS := -pic
+    TARGET_OS := linux
+    TARGET_CPU := x86_64
+    BITS := 64
+else
+    $(error need TARGET=win32|win64|lin32|lin64)
+endif
+
+FBCFLAGS += -i $(INCDIR)
+
 INC_HDRS := $(wildcard $(INCDIR)/*.bi)
 INC_HDRS += $(wildcard $(INCDIR)/fbsound/*.bi)
 SRC_HDRS := $(wildcard $(SRCDIR)/*.bi)
 TST_HDRS := $(wildcard $(TSTDIR)/*.bi)
+BUILD_DEPS := $(INC_HDRS) $(SRC_HDRS) $(CONFIG_MK)
+
+COMMON_LIBS := $(LIBDIR)/libfbscpu.a $(LIBDIR)/libfbsdsp.a
+
+# Everything that can be produced for this TARGET, so clean also removes
+# artifacts left behind after switching between static and shared builds.
+ALL_TARGETS := $(COMMON_LIBS) $(LIBDIR)/libfbsound.a
+ifeq ($(TARGET_OS),win32)
+    ALL_TARGETS += \
+        $(BINDIR)/fbsound-$(BITS).dll \
+        $(BINDIR)/fbsound-ds-$(BITS).dll \
+        $(BINDIR)/fbsound-mm-$(BITS).dll
+else ifeq ($(TARGET_OS),linux)
+    ALL_TARGETS += \
+        $(BINDIR)/libfbsound-$(BITS).so \
+        $(BINDIR)/libfbsound-pipewire-$(BITS).so \
+        $(BINDIR)/libfbsound-alsa-$(BITS).so
+endif
 
 TARGETS :=
 
 ifeq ($(TARGET_OS),win32)
     ifdef SHARED
-        TARGETS += \
-            $(LIBDIR)/libfbscpu.a \
-            $(LIBDIR)/libfbsdsp.a  \
+        FBCFLAGS += -d FBSOUND_USE_DYNAMIC
+        LIB_TARGETS := \
             $(BINDIR)/fbsound-$(BITS).dll \
             $(BINDIR)/fbsound-ds-$(BITS).dll \
-            $(BINDIR)/fbsound-mm-$(BITS).dll \
-            buildlib-$(BITS).bat
-        FBCFLAGS += -d FBSOUND_USE_DYNAMIC
+            $(BINDIR)/fbsound-mm-$(BITS).dll
     else
-        TARGETS += \
-            $(LIBDIR)/libfbscpu.a \
-            $(LIBDIR)/libfbsdsp.a  \
-            $(LIBDIR)/libfbsound.a
+        FBCFLAGS += -d FBSOUND_USE_STATIC
         SRC_SRCS := \
             $(SRCDIR)/fbsound.bas \
             $(SRCDIR)/plug-static.bas \
             $(SRCDIR)/plug-mm.bas \
             $(SRCDIR)/plug-ds.bas
-        FBCFLAGS += -d FBSOUND_USE_STATIC
     endif
 else ifeq ($(TARGET_OS),linux)
-    TARGETS += \
-        buildlib-$(BITS).sh
+    ifdef SHARED
+        FBCFLAGS += -d FBSOUND_USE_DYNAMIC
+        LIB_TARGETS := \
+            $(BINDIR)/libfbsound-$(BITS).so \
+            $(BINDIR)/libfbsound-pipewire-$(BITS).so \
+            $(BINDIR)/libfbsound-alsa-$(BITS).so
+    else
+        FBCFLAGS += -d FBSOUND_USE_STATIC
+        SRC_SRCS := \
+            $(SRCDIR)/fbsound.bas \
+            $(SRCDIR)/plug-static.bas \
+            $(SRCDIR)/plug-pipewire.bas \
+            $(SRCDIR)/plug-alsa.bas
+    endif
 endif
 
-TEST_SRCS := $(wildcard tests/*.bas)
-TEST_EXES := $(patsubst %.bas,%.exe,$(TEST_SRCS))
+TARGETS := $(COMMON_LIBS) $(LIB_TARGETS)
+ifndef SHARED
+    TARGETS += $(LIBDIR)/libfbsound.a
+endif
 
-.phony : build
+# Native executable naming follows the target OS: Windows uses .exe, while
+# Linux executables are normally left without an extension.
+ifeq ($(TARGET_OS),win32)
+    EXE_EXT := .exe
+else
+    EXE_EXT :=
+endif
+
+ALL_TEST_SRCS := $(wildcard $(TSTDIR)/*.bas)
+
+# Tests that call APIs hidden by a NO_* option can't compile with that
+# option set, so leave them out of the tests target.
+TEST_FEATURE_API := \
+    NO_MP3=fbs_[a-z0-9_]*mp3 \
+    NO_MOD=fbs_[a-z0-9_]*mod \
+    NO_SID=fbs_[a-z0-9_]*sid \
+    NO_OGG=fbs_[a-z0-9_]*ogg \
+    NO_3D=fbs_[a-z0-9_]*3d \
+    NO_DSP=fbs_[a-z0-9_]*masterfilter \
+    NO_CALLBACK=fbs_[a-z0-9_]*callback \
+    NO_PITCHSHIFT=fbs_[a-z0-9_]*pitchshift \
+    NOPITCHSHIFT=fbs_[a-z0-9_]*pitchshift
+
+DISABLED_OPTIONS := $(filter NO_%,$(subst -d ,,$(FBCFLAGS)))
+
+SKIP_TESTS :=
+$(foreach pair,$(TEST_FEATURE_API),$(eval \
+    $(if $(filter $(firstword $(subst =, ,$(pair))),$(DISABLED_OPTIONS)), \
+        SKIP_TESTS += $(shell grep -liE '$(word 2,$(subst =, ,$(pair)))' $(ALL_TEST_SRCS) 2>/dev/null))))
+
+TEST_SRCS := $(filter-out $(SKIP_TESTS),$(ALL_TEST_SRCS))
+TEST_EXES := $(patsubst %.bas,%$(EXE_EXT),$(TEST_SRCS))
+# clean covers every test, including the ones skipped by the current options.
+TEST_EXES_ALL := $(sort \
+                 $(patsubst %.bas,%.exe,$(ALL_TEST_SRCS)) \
+                 $(patsubst %.bas,%,$(ALL_TEST_SRCS)))
+
+.PHONY : build
 build : $(TARGETS)
 
-.phony : tests
+.PHONY : tests
 tests : build $(TEST_EXES)
 
 $(LIBDIR) $(BINDIR) :
 	$(CMD_MKDIR) -p $@
 
-$(LIBDIR)/libfbscpu.a : src/fbscpu.bas $(INC_HDRS) $(SRC_HDRS) | $(LIBDIR)
+$(LIBDIR)/libfbscpu.a : $(SRCDIR)/fbscpu.bas $(BUILD_DEPS) | $(LIBDIR)
 	$(FBC) $(FBCFLAGS) -lib $< -x $@
 
-$(LIBDIR)/libfbsdsp.a : src/fbsdsp.bas $(INC_HDRS) $(SRC_HDRS) | $(LIBDIR)
+$(LIBDIR)/libfbsdsp.a : $(SRCDIR)/fbsdsp.bas $(BUILD_DEPS) | $(LIBDIR)
 	$(FBC) $(FBCFLAGS) -lib $< -x $@
 
-$(LIBDIR)/libfbsound.a : $(SRC_SRCS) $(INC_HDRS) $(SRC_HDRS) | $(LIBDIR)
+$(LIBDIR)/libfbsound.a : $(SRC_SRCS) $(BUILD_DEPS) | $(LIBDIR)
 	$(FBC) $(FBCFLAGS) -lib $(SRC_SRCS) -x $@
 
-$(BINDIR)/fbsound-$(BITS).dll : src/fbsound.bas $(INC_HDRS) $(SRC_HDRS) | $(BINDIR)
+ifeq ($(TARGET_OS),win32)
+$(BINDIR)/fbsound-$(BITS).dll : $(SRCDIR)/fbsound.bas $(BUILD_DEPS) | $(BINDIR)
 	$(FBC) $(FBCFLAGS) -dll $< -p $(LIBDIR) -x $@
 
-$(BINDIR)/fbsound-ds-$(BITS).dll : src/plug-ds.bas | $(BINDIR)
+$(BINDIR)/fbsound-ds-$(BITS).dll : $(SRCDIR)/plug-ds.bas $(CONFIG_MK) | $(BINDIR)
 	$(FBC) $(FBCFLAGS) -dll $< -p $(LIBDIR) -x $@
 
-$(BINDIR)/fbsound-mm-$(BITS).dll : src/plug-mm.bas | $(BINDIR)
+$(BINDIR)/fbsound-mm-$(BITS).dll : $(SRCDIR)/plug-mm.bas $(CONFIG_MK) | $(BINDIR)
 	$(FBC) $(FBCFLAGS) -dll $< -p $(LIBDIR) -x $@
+else ifeq ($(TARGET_OS),linux)
+$(BINDIR)/libfbsound-$(BITS).so : $(SRCDIR)/fbsound.bas $(BUILD_DEPS) | $(BINDIR)
+	$(FBC) $(FBCFLAGS) $(PICFLAGS) -dylib $< -p $(LIBDIR) -x $@
 
-$(TSTDIR)/%.exe:$(TSTDIR)/%.bas $(TST_HDRS)
+$(BINDIR)/libfbsound-pipewire-$(BITS).so : $(SRCDIR)/plug-pipewire.bas $(BUILD_DEPS) | $(BINDIR)
+	$(FBC) $(FBCFLAGS) $(PICFLAGS) -dylib $< -p $(LIBDIR) -x $@
+
+$(BINDIR)/libfbsound-alsa-$(BITS).so : $(SRCDIR)/plug-alsa.bas $(CONFIG_MK) | $(BINDIR)
+	$(FBC) $(FBCFLAGS) $(PICFLAGS) -dylib $< -p $(LIBDIR) -x $@
+endif
+
+$(TSTDIR)/%$(EXE_EXT): $(TSTDIR)/%.bas $(TST_HDRS) $(CONFIG_MK)
 	$(FBC) $(FBCFLAGS) $< -x $@
 
-buildlib-$(BITS).bat: makefile
-	$(CMD_ECHO) "@echo \"build FBSound 1.2 for Windows $(TARGET_CPU):\"" > $@
-	$(CMD_ECHO) "@REM Set the right path to your $(BITS)-bit FreeBASIC compiler !" >> $@
-	$(CMD_ECHO) "$(FBC) $(FBCFLAGS) -lib src/fbscpu.bas -x $(LIBDIR)/libfbscpu.a" >> $@
-	$(CMD_ECHO) "$(FBC) $(FBCFLAGS) -lib src/fbsdsp.bas -x $(LIBDIR)/libfbsdsp.a" >> $@
-	$(CMD_ECHO) "$(FBC) $(FBCFLAGS) -p $(LIBDIR)/ -dll src/fbsound.bas -x $(BINDIR)/fbsound-$(BITS).dll" >> $@
-	$(CMD_ECHO) "$(FBC) $(FBCFLAGS) -dll src/plug-ds.bas -x $(BINDIR)/fbsound-ds-$(BITS).dll" >> $@
-	$(CMD_ECHO) "$(FBC) $(FBCFLAGS) -dll src/plug-mm.bas -x $(BINDIR)/fbsound-mm-$(BITS).dll" >> $@
-	$(CMD_ECHO) "del $(subst /,\\,$(BINDIR))\\libfbsound-$(BITS).dll.a" >> $@
-	$(CMD_ECHO) "del $(subst /,\\,$(BINDIR))\\libfbsound-ds-$(BITS).dll.a" >> $@
-	$(CMD_ECHO) "del $(subst /,\\,$(BINDIR))\\libfbsound-mm-$(BITS).dll.a" >> $@
-	$(CMD_ECHO) "@echo \"ready!\"" >> $@
-	$(CMD_ECHO) "@pause" >> $@
-	$(CMD_ECHO) "" >> $@
-
-buildlib-$(BITS).sh: makefile
-	$(CMD_ECHO) "#!/bin/sh" > $@
-	$(CMD_ECHO) "echo \"build FBSound 1.2 for Linux $(TARGET_CPU):\"" >> $@
-	$(CMD_ECHO) "echo \"build Linux $(TARGET_CPU) $(LIBDIR)/libfbscpu.a\"" >> $@
-	$(CMD_ECHO) "fbc -g -w pedantic $(FBCFLAGS) -lib src/fbscpu.bas -x $(LIBDIR)/libfbscpu.a" >> $@
-	$(CMD_ECHO) "echo \"build Linux $(TARGET_CPU) $(LIBDIR)/libfbsdsp.a\"" >> $@
-	$(CMD_ECHO) "fbc -g -w pedantic $(FBCFLAGS) -lib src/fbsdsp.bas -x $(LIBDIR)/libfbsdsp.a" >> $@
-	$(CMD_ECHO) "echo \"build Linux $(TARGET_CPU) $(BINDIR)/libfbsound-$(BITS).so\"" >> $@
-	$(CMD_ECHO) "fbc -g -w pedantic $(FBCFLAGS) -p $(LIBDIR)/ -dylib src/fbsound.bas -x $(BINDIR)/libfbsound-$(BITS).so" >> $@
-	$(CMD_ECHO) "echo \"build Linux $(TARGET_CPU) $(BINDIR)/libfbsound-alsa-$(BITS).so\"" >> $@
-	$(CMD_ECHO) "fbc -g -w pedantic $(FBCFLAGS) -dylib src/plug-alsa.bas -x $(BINDIR)/libfbsound-alsa-$(BITS).so" >> $@
-	$(CMD_ECHO) "echo \"ready!\"" >> $@
-	$(CMD_ECHO) "echo \"\"" >> $@
-	$(CMD_ECHO) "echo \"have fun with FreeBASIC and FBSound\"" >> $@
-	$(CMD_ECHO) "echo \"\"" >> $@
-	$(CMD_ECHO) "" >> $@
-
-.phony : clean
+.PHONY : clean
 clean : clean-build clean-tests
 
-.phony : clean-build
+.PHONY : clean-build
 clean-build :
-	$(CMD_RM) -f $(TARGETS)
+	$(CMD_RM) -f $(ALL_TARGETS)
 
-.phony : clean-tests
+.PHONY : clean-tests
 clean-tests :
-	$(CMD_RM) -f $(TEST_EXES)
+	$(CMD_RM) -f $(TEST_EXES_ALL)

@@ -86,9 +86,15 @@ function SampleBuffer.Load(byref filePath as string) as boolean
   dim as boolean bLoaded
   select case ext
   case "WAV"                : bLoaded = FBS_Load_WAVFile(filePath,@hWave)
+#ifndef NO_MP3
   case "MP3","MP2","MP"     : bLoaded = FBS_Load_MP3File(filePath,@hWave)
+#endif
+#ifndef NO_OGG
   case "OGG"                : bLoaded = FBS_Load_OGGFile(filePath,@hWave)
+#endif
+#ifndef NO_MOD
   case "MOD","SM3","IT","XM": bLoaded = FBS_Load_MODFile(filePath,@hWave)
+#endif
   case else
     lastError="error: unknow file extension: '." & ext & "'" : return false
   end select  

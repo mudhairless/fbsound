@@ -51,8 +51,8 @@
 #endif ' __FB_WIN32__
 
 #ifdef __FB_LINUX__
-#ifndef NO_PLUG_ALSO
-	namespace fbsound.plug_also
+#ifndef NO_PLUG_ALSA
+	namespace fbsound.plug_alsa
 		extern "c"
 			extern required as long
 		end extern
@@ -60,7 +60,17 @@
 			required = 1
 		end sub
 	end namespace
-#endif ' NO_PLUG_ALSO
+#endif ' NO_PLUG_ALSA
+#ifndef NO_PLUG_PIPEWIRE
+	namespace fbsound.plug_pipewire
+		extern "c"
+			extern required as long
+		end extern
+		private sub ctor cdecl () constructor
+			required = 1
+		end sub
+	end namespace
+#endif ' NO_PLUG_PIPEWIRE
 #ifndef NO_PLUG_ARTS
 	namespace fbsound.plug_arts
 		extern "c"

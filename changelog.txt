@@ -1,5 +1,6 @@
-fbsound 1.2: 
+fbsound 1.2:
 added:
+PipeWire playback plugin (plug-pipewire, libfbsound-pipewire-*.so)
 Commodore C64 SID file decoder
 FBS_Create_SIDStream()
 FBS_Play_SIDStream()

@@ -863,6 +863,9 @@ data "fbsound-ds-64.dll"
 #else
 
  #ifndef __FB_64BIT__
+  #ifndef NO_PLUG_PIPEWIRE
+data "libfbsound-pipewire-32.so"
+  #endif
   #ifndef NO_PLUG_ALSA
 data "libfbsound-alsa-32.so"
   #endif  
@@ -874,6 +877,9 @@ data "libfbsound-arts-32.so"
   #endif
  #else
   ' linux 64-bit 
+  #ifndef NO_PLUG_PIPEWIRE
+data "libfbsound-pipewire-64.so"
+  #endif
   #ifndef NO_PLUG_ALSA
 data "libfbsound-alsa-64.so"
   #endif  

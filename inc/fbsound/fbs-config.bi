@@ -37,6 +37,7 @@
   #define NO_PLUG_ARTS
  #endif  
 '#define NO_PLUG_ALSA 
+'#define NO_PLUG_PIPEWIRE
 #endif
 
 #ifndef DEBUG 
