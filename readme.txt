@@ -15,6 +15,7 @@ License
 
 Source code by D.J. Peters is released in to the public domain.
 Source code by Jeff Marshall is released in to the public domain.
+Source code by Ebben Feagan is released in to the public domain.
 
 If you require a specific license to attach to your project, sources provided
 by the above listed authors are also dual licensed under MIT license.
@@ -206,7 +207,7 @@ and
 
 Same for other options: NO_DSP NO_PLUG_DS NO_PLUG_MM NO_PLUG_ARTS NO_PLUG_DSP
 Remember any changes you made in file: fbsound-1.2-src/inc/fbs_types.bi must
-done in file: fbsound-1.2/inc/fbsound_dynamic.bi also !°
+done in file: fbsound-1.2/inc/fbsound_dynamic.bi also !Â°
 
 IMPORTANT IMPORTANT IMPORTANT
 The Linux version used #define DEBUG and the fbc -g compiler switch.
