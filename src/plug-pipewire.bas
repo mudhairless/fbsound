@@ -133,7 +133,9 @@ sub OnProcess cdecl (byval unused as any ptr)
   end if
   if _Me.Running=false then nBytes=0
 
-  dst=cptr(ubyte ptr,ad->data)+ad->chunk->offset
+  ad->chunk->offset=0
+  ad->chunk->stride=_Me.Plug.Framesize
+  dst=cptr(ubyte ptr,ad->data)
   while done<nBytes
     if _Me.Plug.FillBuffer=NULL then exit while
     if _Me.BufferOffset>=_Me.Plug.Buffersize then FillNext()
