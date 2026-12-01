@@ -29,6 +29,7 @@ const as ulong PW_STREAM_FLAG_MAP_BUFFERS = 1 shl 2
 ' spa/utils/type.h
 const as ulong SPA_TYPE_Id     = 3
 const as ulong SPA_TYPE_Int    = 4
+const as ulong SPA_TYPE_Array  = 13
 const as ulong SPA_TYPE_Object = 15
 const as ulong SPA_TYPE_OBJECT_Format = &h40000 + 3
 
@@ -37,11 +38,19 @@ const as ulong SPA_PARAM_EnumFormat    = 3
 const as ulong SPA_MEDIA_TYPE_audio    = 1
 const as ulong SPA_MEDIA_SUBTYPE_raw   = 1
 const as ulong SPA_AUDIO_FORMAT_S16_LE = &h100 + 3
-const as ulong SPA_FORMAT_mediaType    = 1
-const as ulong SPA_FORMAT_mediaSubtype = 2
+const as ulong SPA_FORMAT_mediaType     = 1
+const as ulong SPA_FORMAT_mediaSubtype  = 2
 const as ulong SPA_FORMAT_AUDIO_format   = &h10000 + 1
 const as ulong SPA_FORMAT_AUDIO_rate     = &h10000 + 3
 const as ulong SPA_FORMAT_AUDIO_channels = &h10000 + 4
+const as ulong SPA_FORMAT_AUDIO_position = &h10000 + 5
+
+' spa/param/audio/raw.h
+const as ulong SPA_AUDIO_CHANNEL_UNKNOWN = 0
+const as ulong SPA_AUDIO_CHANNEL_NA      = 1
+const as ulong SPA_AUDIO_CHANNEL_MONO    = 2
+const as ulong SPA_AUDIO_CHANNEL_FL      = 3
+const as ulong SPA_AUDIO_CHANNEL_FR      = 4
 
 ' spa buffer/pod structures (for the audio data exchanged with the stream)
 type spa_pod
@@ -69,6 +78,15 @@ type spa_pod_int
   as spa_pod pod
   as long    value
   as long    padding
+end type
+
+type spa_pod_array_body
+  as spa_pod child
+end type
+
+type spa_pod_array
+  as spa_pod pod
+  as spa_pod_array_body body
 end type
 
 ' a pod property header followed by its value (what the builder emits)

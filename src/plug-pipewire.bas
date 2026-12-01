@@ -85,8 +85,40 @@ sub SetIntProp(byval pod as any ptr, byref offset as integer, _
 end sub
 
 private _
+sub SetIdArrayProp(byval pod as any ptr, byref offset as integer, _
+                   byval key as ulong, byval values as ulong ptr, _
+                   byval count as integer)
+  dim as ulong ptr p = cptr(ulong ptr, cptr(ubyte ptr,pod)+offset)
+  dim as integer bodySize = sizeof(spa_pod_array_body) + count*sizeof(ulong)
+  dim as integer paddedBodySize = (bodySize + 7) and (not 7)
+  dim as integer propSize = 8 + sizeof(spa_pod) + paddedBodySize
+  ' prop header
+  p[0]=key
+  p[1]=0
+  ' array pod
+  p[2]=bodySize
+  p[3]=SPA_TYPE_Array
+  ' array body child
+  p[4]=sizeof(ulong)
+  p[5]=SPA_TYPE_Id
+  ' values
+  for i as integer=0 to count-1
+    p[6+i]=values[i]
+  next
+  ' padding
+  dim as integer padCount = (paddedBodySize-bodySize) \ sizeof(ulong)
+  for i as integer=0 to padCount-1
+    p[6+count+i]=0
+  next
+  offset+=propSize
+  cptr(spa_pod_object ptr,pod)->pod.size+=propSize
+end sub
+
+private _
 sub BuildFormat(byval pod as any ptr, byval rate as long, byval channels as long)
   dim as spa_pod_object ptr o = cptr(spa_pod_object ptr,pod)
+  dim as ulong pos(0 to 1)
+  dim as integer posCount
   o->pod.size=sizeof(spa_pod_object_body)
   o->pod.kind=SPA_TYPE_Object
   o->body.kind=SPA_TYPE_OBJECT_Format
@@ -97,6 +129,15 @@ sub BuildFormat(byval pod as any ptr, byval rate as long, byval channels as long
   SetIdProp  pod,offset,SPA_FORMAT_AUDIO_format ,SPA_AUDIO_FORMAT_S16_LE
   SetIntProp pod,offset,SPA_FORMAT_AUDIO_rate    ,rate
   SetIntProp pod,offset,SPA_FORMAT_AUDIO_channels,channels
+  if channels=1 then
+    pos(0)=SPA_AUDIO_CHANNEL_MONO
+    posCount=1
+  else
+    pos(0)=SPA_AUDIO_CHANNEL_FL
+    pos(1)=SPA_AUDIO_CHANNEL_FR
+    posCount=channels
+  end if
+  SetIdArrayProp pod,offset,SPA_FORMAT_AUDIO_position,@pos(0),posCount
 end sub
 
 private _
