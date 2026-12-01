@@ -6,3 +6,4 @@
 /tests/*
 !/tests/*.bas
 !/tests/*.bi
+!/tests/readme.md
