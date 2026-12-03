@@ -1,0 +1,125 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FBC_VERSION: "1.10.1"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libasound2-dev libpipewire-0.3-dev
+
+      - name: Cache FreeBASIC
+        id: cache-fbc
+        uses: actions/cache@v4
+        with:
+          path: ~/fbc-linux
+          key: fbc-${{ env.FBC_VERSION }}-linux-x86_64
+
+      - name: Download and install FreeBASIC
+        if: steps.cache-fbc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/fbc-linux
+          cd ~/fbc-linux
+          curl -L -o fbc.tar.xz "https://downloads.sourceforge.net/project/fbc/FreeBASIC-${{ env.FBC_VERSION }}/Binaries-Linux/FreeBASIC-${{ env.FBC_VERSION }}-linux-x86_64.tar.xz"
+          tar -xJf fbc.tar.xz
+
+      - name: Put fbc on PATH
+        run: |
+          FBC_DIR=$(dirname "$(find ~/fbc-linux -name fbc -type f | head -1)")
+          echo "$FBC_DIR" >> "$GITHUB_PATH"
+          echo "FBC_DIR=$FBC_DIR" >> "$GITHUB_ENV"
+
+      - name: Show compiler version
+        run: fbc -version
+
+      # No config.mk: CI builds the full default feature set
+      # (all decoders and plugouts), unlike the local trimmed config.
+
+      - name: Build static libs and compile tests (lin64)
+        run: |
+          make TARGET=lin64 build
+          make TARGET=lin64 tests
+
+      - name: Build shared libs (lin64)
+        run: |
+          make TARGET=lin64 clean
+          make TARGET=lin64 SHARED=1 build
+
+      - name: Upload lin64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fbsound-lin64
+          path: |
+            lib/lin64/
+            bin/lin64/
+          if-no-files-found: warn
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 (for make and coreutils)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: make
+
+      - name: Cache FreeBASIC
+        id: cache-fbc
+        uses: actions/cache@v4
+        with:
+          path: C:\fbc
+          key: fbc-${{ env.FBC_VERSION }}-winlibs-gcc-9.3.0
+
+      - name: Download and extract FreeBASIC winlibs (bundled MinGW gcc)
+        if: steps.cache-fbc.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\fbc | Out-Null
+          curl.exe -L -o C:\fbc\fbc.7z "https://downloads.sourceforge.net/project/fbc/FreeBASIC-${{ env.FBC_VERSION }}/Binaries-Windows/FreeBASIC-${{ env.FBC_VERSION }}-winlibs-gcc-9.3.0.7z"
+          & "C:\Program Files\7-Zip\7z.exe" x C:\fbc\fbc.7z -oC:\fbc -y
+
+      - name: Build static libs and compile tests (win64, then win32)
+        shell: msys2 {0}
+        run: |
+          FBC_DIR=$(dirname "$(find /c/fbc -name fbc64.exe | head -1)")
+          echo "Using FreeBASIC in: $FBC_DIR"
+          export PATH="$FBC_DIR:$PATH"
+          fbc64.exe -version
+          make TARGET=win64 FBC=fbc64.exe build
+          make TARGET=win64 FBC=fbc64.exe tests
+          make TARGET=win64 clean
+          fbc32.exe -version
+          make TARGET=win32 FBC=fbc32.exe build
+          make TARGET=win32 FBC=fbc32.exe tests
+
+      - name: Build shared libs (win64)
+        shell: msys2 {0}
+        run: |
+          FBC_DIR=$(dirname "$(find /c/fbc -name fbc64.exe | head -1)")
+          export PATH="$FBC_DIR:$PATH"
+          make TARGET=win64 FBC=fbc64.exe clean
+          make TARGET=win64 FBC=fbc64.exe SHARED=1 build
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fbsound-windows
+          path: |
+            lib/win64/
+            bin/win64/
+            lib/win32/
+          if-no-files-found: warn
