@@ -38,8 +38,6 @@
 '' if it is later built in to a shared library 
 #define API_EXPORT EXPORT
 
-type enum_mad_flow as mad_flow
-
 #if defined(NO_MP3) and defined(NO_SID)
   ' no streams
 #else
