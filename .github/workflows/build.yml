@@ -10,9 +10,9 @@ env:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: |
@@ -21,17 +21,17 @@ jobs:
 
       - name: Cache FreeBASIC
         id: cache-fbc
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/fbc-linux
-          key: fbc-${{ env.FBC_VERSION }}-linux-x86_64
+          key: fbc-${{ env.FBC_VERSION }}-ubuntu-22.04-x86_64
 
       - name: Download and install FreeBASIC
         if: steps.cache-fbc.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/fbc-linux
           cd ~/fbc-linux
-          curl -L -o fbc.tar.xz "https://downloads.sourceforge.net/project/fbc/FreeBASIC-${{ env.FBC_VERSION }}/Binaries-Linux/FreeBASIC-${{ env.FBC_VERSION }}-linux-x86_64.tar.xz"
+          curl -L -o fbc.tar.xz "https://downloads.sourceforge.net/project/fbc/FreeBASIC-${{ env.FBC_VERSION }}/Binaries-Linux/FreeBASIC-${{ env.FBC_VERSION }}-ubuntu-22.04-x86_64.tar.xz"
           tar -xJf fbc.tar.xz
 
       - name: Put fbc on PATH
@@ -43,8 +43,17 @@ jobs:
       - name: Show compiler version
         run: fbc -version
 
-      # No config.mk: CI builds the full default feature set
-      # (all decoders and plugouts), unlike the local trimmed config.
+      - name: Write CI config.mk
+        # Temporary: MOD/MP3/SID stay off until their .bi bindings are
+        # vendored into inc/ (dumb/mad/csid ship nowhere current).
+        # Everything else builds in full, OGG included. Remove one
+        # define at a time as each binding lands.
+        run: |
+          printf '%s\n' \
+            'FBCFLAGS += -d NO_MOD' \
+            'FBCFLAGS += -d NO_MP3' \
+            'FBCFLAGS += -d NO_SID' \
+            > config.mk
 
       - name: Build static libs and compile tests (lin64)
         run: |
@@ -57,7 +66,7 @@ jobs:
           make TARGET=lin64 SHARED=1 build
 
       - name: Upload lin64 artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fbsound-lin64
           path: |
@@ -68,7 +77,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up MSYS2 (for make and coreutils)
         uses: msys2/setup-msys2@v2
@@ -79,7 +88,7 @@ jobs:
 
       - name: Cache FreeBASIC
         id: cache-fbc
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: C:\fbc
           key: fbc-${{ env.FBC_VERSION }}-winlibs-gcc-9.3.0
@@ -91,6 +100,16 @@ jobs:
           New-Item -ItemType Directory -Force C:\fbc | Out-Null
           curl.exe -L -o C:\fbc\fbc.7z "https://downloads.sourceforge.net/project/fbc/FreeBASIC-${{ env.FBC_VERSION }}/Binaries-Windows/FreeBASIC-${{ env.FBC_VERSION }}-winlibs-gcc-9.3.0.7z"
           & "C:\Program Files\7-Zip\7z.exe" x C:\fbc\fbc.7z -oC:\fbc -y
+
+      - name: Write CI config.mk
+        # Same temporary decoder scope as the Linux job.
+        shell: msys2 {0}
+        run: |
+          printf '%s\n' \
+            'FBCFLAGS += -d NO_MOD' \
+            'FBCFLAGS += -d NO_MP3' \
+            'FBCFLAGS += -d NO_SID' \
+            > config.mk
 
       - name: Build static libs and compile tests (win64, then win32)
         shell: msys2 {0}
@@ -115,7 +134,7 @@ jobs:
           make TARGET=win64 FBC=fbc64.exe SHARED=1 build
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fbsound-windows
           path: |
