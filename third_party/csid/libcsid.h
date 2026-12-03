@@ -19,7 +19,7 @@ const char *libcsid_getauthor(void);
 const char *libcsid_getinfo(void);
 const char *libcsid_gettitle(void);
 
-void libcsid_render(void *buffer, int nChannels, int nFrames);
+void libcsid_render(void *buffer, int nChannels, int nBytes);
 
 #ifdef __cplusplus
 }

@@ -46,13 +46,13 @@ changes were made in this vendored copy to match fbsound's recovered
 4. **Bridged `libcsid_render` to fbsound's buffer format**. The ESP32 copy
    exposed `void libcsid_render(unsigned short *output, int numsamples)` producing
    mono 16-bit samples. The vendored wrapper provides
-   `void libcsid_render(void *buffer, int nChannels, int nFrames)` filling
-   `nFrames` interleaved 16-bit little-endian frames. The FreeBASIC binding in
-   `inc/csid/libcsidlight.bi` still names the third parameter `nBytes`; the
-   actual meaning is frame count (mono: `play(buffer, nFrames * 2)`,
-   stereo/multi: render `nFrames` mono samples and duplicate across channels).
-   The wrapper renders mono and duplicates samples across channels when
-   `nChannels > 1`.
+   `void libcsid_render(void *buffer, int nChannels, int nBytes)` filling
+   `nBytes` of interleaved 16-bit little-endian output. The third argument is a
+   byte count, matching fbsound's internal `Buffersize` definition
+   (`FrameSize * Frames`, where `FrameSize = nChannels * bytesPerSample`). Mono
+   renders directly into the buffer (`play(buffer, nBytes)`); stereo/multi renders
+   `nBytes / (nChannels * 2)` mono samples to scratch and duplicates each sample
+   across channels.
 
 5. **Minor cleanup**. Fixed the `MEMORY_ALLOCATION_LOGIC==4` init shadow bug
    present in the upstream copy, added a forward declaration for
