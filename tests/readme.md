@@ -74,6 +74,7 @@ Some tests also need data files from `data/`, a graphics screen, or a working au
 | `fbs_pause_rewind_sound.bas` | Audio output, OGG, `data/legends.ogg` | Plays an OGG for 5 seconds, pauses and rewinds it, restarts playback, then waits for a key. |
 | `fbs_play_mp3_stream.bas` | Audio output, MP3 stream, `data/legends.mp3` | Starts MP3 streaming playback. On key press it fades out the stream volume and exits. |
 | `fbs_play_sid_stream.bas` | Audio output, SID, `data/comic_bakery.sid` | Starts SID stream playback and prints SID title/author/info. On key press it fades out and exits. |
+| `fbs_seek_pop_repro.bas` | Audio output, callback | Generates a mono 440 Hz sine wave, captures master output through the master callback, and measures max sample-to-sample delta during control playback, repeated seeks while playing, and seek-while-paused resume. Prints `CONTROL`, `SEEK`, `PAUSEDSEEK` verdict numbers and `REPRODUCED`/`NOT REPRODUCED`. Self-terminating; exit code 0. |
 | `fbs_set_get_pointers.bas` | Audio output, `data/fbsloop44.wav` | Sets custom sound start/play/end pointers and plays a selected region 4 times. Waits for playback end or key. |
 | `fbs_set_loadcallback_mod.bas` | Audio output, MOD, callback, `data/jimi.mod` | Shows load progress through a load callback while loading a MOD file, then plays it. Waits for a key. |
 | `fbs_set_loadcallback_mp3.bas` | Audio output, MP3, callback, `data/legends.mp3` | Shows MP3 load progress through a load callback, then plays the decoded wave. Waits for a key. |
