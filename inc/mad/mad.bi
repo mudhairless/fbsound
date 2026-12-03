@@ -28,6 +28,14 @@ extern "c"
 
 type cenum as long
 
+#if SIZEOF_LONG = 8
+ type mad_clong  as longint
+ type mad_culong as ulongint
+#else
+ type mad_clong  as long
+ type mad_culong as ulong
+#endif
+
 extern mad_version   alias "mad_version"   as const zstring ptr
 extern mad_copyright alias "mad_copyright" as const zstring ptr
 extern mad_author    alias "mad_author"    as const zstring ptr
@@ -95,11 +103,11 @@ declare function mad_bit_nextbyte(byval as const mad_bitptr ptr) as const ubyte 
 'void mad_bit_skip(struct mad_bitptr *, unsigned int);
 declare sub mad_bit_skip(byval as mad_bitptr ptr, byval as ulong)
 
-'unsigned long mad_bit_read(struct mad_bitptr *, unsigned int);
-declare function mad_bit_read(byval as mad_bitptr ptr, byval as ulong) as unsigned long
+'culong mad_bit_read(struct mad_bitptr *, unsigned int);
+declare function mad_bit_read(byval as mad_bitptr ptr, byval as ulong) as mad_culong
 
-'void mad_bit_write(struct mad_bitptr *, unsigned int, unsigned long);
-declare sub mad_bit_write(byval as mad_bitptr ptr, byval as ulong, byval as unsigned long)
+'void mad_bit_write(struct mad_bitptr *, unsigned int, culong);
+declare sub mad_bit_write(byval as mad_bitptr ptr, byval as ulong, byval as mad_culong)
 
 'unsigned short mad_bit_crc(struct mad_bitptr, unsigned int, unsigned short);
 declare function mad_bit_crc(byval as mad_bitptr, byval as ulong, byval as ushort) as ushort
@@ -110,11 +118,11 @@ declare function mad_bit_crc(byval as mad_bitptr, byval as ulong, byval as ushor
 
 'typedef struct {
 '  signed long seconds;		/* whole seconds */
-'  unsigned long fraction;	/* 1/MAD_TIMER_RESOLUTION seconds */
+'  culong fraction;	/* 1/MAD_TIMER_RESOLUTION seconds */
 '} mad_timer_t;
 type mad_timer_t
-  as long  seconds
-  as unsigned long fraction ' 1/MAD_TIMER_RESOLUTION
+  as mad_clong seconds
+  as mad_culong fraction ' 1/MAD_TIMER_RESOLUTION
 end type  
 'extern mad_timer_t const mad_timer_zero
 extern mad_timer_zero as mad_timer_t
@@ -174,7 +182,7 @@ declare sub mad_timer_negate(byval as mad_timer_t ptr)
 
 declare function mad_timer_abs(byval as mad_timer_t) as mad_timer_t
 
-declare sub mad_timer_set(byval as mad_timer_t ptr, byval as unsigned long, byval as unsigned long, byval as unsigned long)
+declare sub mad_timer_set(byval as mad_timer_t ptr, byval as mad_culong, byval as mad_culong, byval as mad_culong)
 
 declare sub mad_timer_add(byval as mad_timer_t ptr, byval as mad_timer_t)
 
@@ -182,9 +190,9 @@ declare sub mad_timer_multiply(byval as mad_timer_t ptr, byval as long)
 
 declare function mad_timer_count(byval as mad_timer_t, byval as enum_mad_units) as long
 
-declare function mad_timer_fraction(byval as mad_timer_t, byval as unsigned long) as unsigned long
+declare function mad_timer_fraction(byval as mad_timer_t, byval as mad_culong) as mad_culong
 
-declare sub mad_timer_string(byval as mad_timer_t, byval as zstring ptr, byval as const zstring ptr, byval as enum_mad_units, byval as enum_mad_units, byval as unsigned long)
+declare sub mad_timer_string(byval as mad_timer_t, byval as zstring ptr, byval as const zstring ptr, byval as enum_mad_units, byval as enum_mad_units, byval as mad_culong)
 
 #endif ' LIBMAD_TIMER_H
 
@@ -229,9 +237,9 @@ end enum
 type mad_stream
   as const ubyte ptr buffer     ' input bitstream buffer
   as const ubyte ptr bufend     ' end of buffer
-  as unsigned long          skiplen    ' bytes to skip before next frame
+  as mad_culong          skiplen    ' bytes to skip before next frame
   as long            sync       ' stream sync found
-  as unsigned long          freerate   ' free bitrate (fixed)
+  as mad_culong          freerate   ' free bitrate (fixed)
   as const ubyte ptr this_frame ' start of current frame
   as const ubyte ptr next_frame ' start of next frame
   as mad_bitptr      _ptr       ' current processing bit pointer
@@ -254,9 +262,9 @@ declare sub mad_stream_finish(byval as mad_stream ptr)
 
 #define mad_stream_options(stream, opts) (stream)->options = (opts)
 
-declare sub mad_stream_buffer(byval as mad_stream ptr, byval as const ubyte ptr, byval as unsigned long)
+declare sub mad_stream_buffer(byval as mad_stream ptr, byval as const ubyte ptr, byval as mad_culong)
 
-declare sub mad_stream_skip(byval as mad_stream ptr, byval as unsigned long)
+declare sub mad_stream_skip(byval as mad_stream ptr, byval as mad_culong)
 
 declare function mad_stream_sync(byval as mad_stream ptr) as long
 
@@ -293,7 +301,7 @@ type mad_header
   as enum_mad_mode     mode           ' channel mode (see above)
   as long              mode_extension ' additional mode info
   as enum_mad_emphasis emphasis       ' de-emphasis to use (see above)
-  as unsigned long            bitrate        ' stream bitrate (bps)
+  as mad_culong            bitrate        ' stream bitrate (bps)
   'unsigned int samplerate;
   as ulong             samplerate     ' sampling frequency (Hz)
   as ushort            crc_check      ' frame CRC accumulator
@@ -414,7 +422,7 @@ end enum
 type enum_mad_flow as mad_flow
 
 type async_t
-  as long pid
+  as mad_clong pid
   as long in
   as long out
 end type
