@@ -160,7 +160,10 @@ jobs:
         # vorbis -l set repeats the libs in dependency order: the
         # binding's #inclib order leaves libvorbisfile's references
         # unresolved under the Windows static link (Linux resolves
-        # them through the shared libs' own dependencies).
+        # them through the shared libs' own dependencies). The -p
+        # path is conditional on $(TARGET): with both deps dirs on
+        # the search path, the win32 link finds (and silently skips)
+        # the 64-bit archives first and resolves nothing.
         shell: msys2 {0}
         run: |
           printf '%s\n' \
@@ -169,8 +172,11 @@ jobs:
             'FBCFLAGS += -d NO_SID' \
             'FBCFLAGS += -d NO_PLUG_ARTS' \
             'FBCFLAGS += -l vorbisfile -l vorbisenc -l vorbis -l ogg' \
+            'ifeq ($(TARGET),win64)' \
             'FBCFLAGS += -p C:/deps/win64/lib' \
+            'else' \
             'FBCFLAGS += -p C:/deps/win32/lib' \
+            'endif' \
             > config.mk
 
       - name: Build static libs and compile tests (win64, then win32)
