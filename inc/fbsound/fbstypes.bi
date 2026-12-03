@@ -98,10 +98,9 @@ type FBS_SOUND
   as boolean     usercontrol
   as boolean     muted
   as boolean     paused
-  ' declick / discontinuity ramp state (mixer-owned)
+  ' declick / discontinuity crossfade state (mixer-owned)
   as ubyte ptr   LastPlay
-  as short       LastL
-  as short       LastR
+  as ubyte ptr   pDeclick
   as boolean     HadOutput
 end type
 

@@ -409,6 +409,18 @@ sub _FillBuffer(byval pArg as any ptr)
 
   _nPlayingSounds =nPlayingSounds
 
+  ' paused active sounds are not producing audio
+  if (_nSounds > 0) then
+    for i=0 to _nSounds-1
+      if cbool(_Sounds(i).pStart<>NULL) andalso _
+         cbool(_Sounds(i).pBuf  <>NULL) andalso _
+         cbool(_Sounds(i).nLoops  >0   ) andalso _
+         (_Sounds(i).Paused=true) then
+        _Sounds(i).HadOutput = false
+      end if
+    next
+  end if
+
   ' nothing or only one stream are playing?
   if (nPlayingSounds>0) then
 
@@ -422,16 +434,17 @@ sub _FillBuffer(byval pArg as any ptr)
 
           if (_Sounds(i).Muted=false) then
             dim as ubyte ptr playBefore = _Sounds(i).pPlay
-            dim as boolean   doRamp = false
-            dim as short     rampL = 0
-            dim as short     rampR = 0
+            dim as integer   loopsBefore = _Sounds(i).nLoops
+            dim as boolean   doFade = false
+            dim as boolean   doXFade = false
             if (_Sounds(i).HadOutput=false) then
-              doRamp = true
-              rampL = 0 : rampR = 0
+              doFade = true
             elseif (playBefore <> _Sounds(i).LastPlay) then
-              doRamp = true
-              rampL = _Sounds(i).LastL
-              rampR = _Sounds(i).LastR
+              if (_Sounds(i).pDeclick <> NULL) then
+                doXFade = true
+              else
+                doFade = true
+              end if
             end if
 
             MixerChannels(nChannels)=_Sounds(i).pBuf
@@ -475,44 +488,97 @@ sub _FillBuffer(byval pArg as any ptr)
               end if
             end if
 
-            ' declick: ramp at discontinuities (seek/restart/loop-region change/start)
-            if doRamp then
-              dim as integer rampFrames = (Plug->Fmt.nRate * 5) \ 1000
-              if rampFrames < 1 then rampFrames = 1
+            ' declick: crossfade/fade-in at discontinuities
+            if (doFade orelse doXFade) then
+              dim as integer fadeFrames = (Plug->Fmt.nRate * 5) \ 1000
+              if fadeFrames < 1 then fadeFrames = 1
               dim as integer nFramesBuf = Plug->Buffersize \ Plug->Framesize
-              if rampFrames > nFramesBuf then rampFrames = nFramesBuf
-              dim as short ptr pS = cptr(short ptr, _Sounds(i).pBuf)
+              if fadeFrames > nFramesBuf then fadeFrames = nFramesBuf
+              dim as short ptr pNew = cptr(short ptr, _Sounds(i).pBuf)
               dim as integer nCh = Plug->Fmt.nChannels
               if nCh < 1 then nCh = 1
-              if nCh > 2 then nCh = 2
-              for f as integer = 0 to rampFrames - 1
-                dim as integer wNew = f + 1
-                dim as integer wOld = rampFrames - wNew
-                dim as integer idx = f * nCh
-                dim as integer s0 = (cint(rampL) * wOld + cint(pS[idx]) * wNew) \ rampFrames
-                if s0 < -32768 then s0 = -32768
-                if s0 >  32767 then s0 =  32767
-                pS[idx] = cshort(s0)
-                if nCh > 1 then
-                  dim as integer s1 = (cint(rampR) * wOld + cint(pS[idx+1]) * wNew) \ rampFrames
-                  if s1 < -32768 then s1 = -32768
-                  if s1 >  32767 then s1 =  32767
-                  pS[idx+1] = cshort(s1)
+
+              if doXFade then
+                dim as ubyte ptr oldPlay = _Sounds(i).LastPlay
+                dim as integer   oldLoops = loopsBefore
+                if oldLoops < 1 then oldLoops = 1
+                dim as short ptr pOld = cptr(short ptr, _Sounds(i).pDeclick)
+                if _Sounds(i).Speed=1.0 then
+                   _copyright(_Sounds(i).pDeclick  , _
+                              _Sounds(i).pUserStart, _
+                             @oldPlay , _
+                              _Sounds(i).pUserEnd  , _
+                             @oldLoops , _
+                              Plug->Buffersize  )
+                elseif _Sounds(i).Speed>0.0 then
+                  _copysliceright(_Sounds(i).pDeclick  , _
+                                  _Sounds(i).pUserStart, _
+                                 @oldPlay , _
+                                  _Sounds(i).pUserEnd  , _
+                                 @oldLoops , _
+                                  _Sounds(i).Speed  , _
+                                  Plug->Buffersize  )
+                else
+                  _copysliceleft(_Sounds(i).pDeclick  , _
+                                 _Sounds(i).pUserStart, _
+                                @oldPlay , _
+                                 _Sounds(i).pUserEnd  , _
+                                @oldLoops , _
+                                 _Sounds(i).Speed  , _
+                                 Plug->Buffersize  )
                 end if
-              next
+                if _Sounds(i).Volume<>1.0 then
+                  _scale(_Sounds(i).pDeclick,_Sounds(i).pDeclick,_Sounds(i).Volume,Plug->Buffersize)
+                end if
+                if _Plugs(_Plug).Fmt.nChannels=2 then
+                  if _Sounds(i).pan<>0.0 then
+                     _pan(_Sounds(i).pDeclick  , _
+                          _Sounds(i).pDeclick  , _
+                          _Sounds(i).lVolume, _
+                          _Sounds(i).rVolume, _
+                          Plug->Buffersize  )
+                  end if
+                end if
+
+                for f as integer = 0 to fadeFrames - 1
+                  dim as double t = 0.0
+                  if fadeFrames > 1 then
+                    t = cdbl(f) / cdbl(fadeFrames - 1)
+                  else
+                    t = 1.0
+                  end if
+                  dim as double wOld = cos(t * 1.57079632679489661923)
+                  dim as double wNew = sin(t * 1.57079632679489661923)
+                  dim as integer idx = f * nCh
+                  for c as integer = 0 to nCh - 1
+                    dim as integer s = cint(cdbl(pOld[idx+c]) * wOld + cdbl(pNew[idx+c]) * wNew)
+                    if s < -32768 then s = -32768
+                    if s >  32767 then s =  32767
+                    pNew[idx+c] = cshort(s)
+                  next
+                next
+              else
+                for f as integer = 0 to fadeFrames - 1
+                  dim as double t = 0.0
+                  if fadeFrames > 1 then
+                    t = cdbl(f) / cdbl(fadeFrames - 1)
+                  else
+                    t = 1.0
+                  end if
+                  dim as double wNew = sin(t * 1.57079632679489661923)
+                  dim as integer idx = f * nCh
+                  for c as integer = 0 to nCh - 1
+                    dim as integer s = cint(cdbl(pNew[idx+c]) * wNew)
+                    if s < -32768 then s = -32768
+                    if s >  32767 then s =  32767
+                    pNew[idx+c] = cshort(s)
+                  next
+                next
+              end if
             end if
 
-            ' store expected position and last sample for next fill
+            ' store expected position for next fill
             _Sounds(i).LastPlay = _Sounds(i).pPlay
-            dim as integer nLast = (Plug->Buffersize \ Plug->Framesize) - 1
-            if nLast < 0 then nLast = 0
-            dim as short ptr pLastS = cptr(short ptr, _Sounds(i).pBuf) + (nLast * Plug->Fmt.nChannels)
-            _Sounds(i).LastL = pLastS[0]
-            if Plug->Fmt.nChannels > 1 then
-              _Sounds(i).LastR = pLastS[1]
-            else
-              _Sounds(i).LastR = pLastS[0]
-            end if
             _Sounds(i).HadOutput = true
 
 #ifndef NO_CALLBACK
@@ -1325,6 +1391,10 @@ function FBS_Exit() as boolean  API_EXPORT
           else
             dprint("!!! pointer value are corrupt !!!")
           end if
+        end if
+        if (.pDeclick <> NULL) then
+          deallocate .pDeclick
+          .pDeclick = NULL
         end if
         .pStart = NULL
         .pPlay  = NULL
@@ -2539,6 +2609,10 @@ function FBS_Destroy_Wave(byval phWave as integer ptr) as boolean  API_EXPORT
             dprint("!!! pointer value are corrupt !!!")
             end if
           end if
+          if (_Sounds(hSound).pDeclick<>NULL) then
+            deallocate _Sounds(hSound).pDeclick
+            _Sounds(hSound).pDeclick=NULL
+          end if
           ' !!! if _Sounds(hSound).lphSound<>NULL then *_Sounds(hSound).lphSound=-1
         end if
       end if
@@ -2571,7 +2645,11 @@ function FBS_Destroy_Sound(byval phSound as integer ptr) as boolean  API_EXPORT
     else
       dprint("!!! pointer value are corrupt !!!")
     end if
-  end if  
+  end if
+  if (_Sounds(hSound).pDeclick<>NULL) then
+    deallocate _Sounds(hSound).pDeclick
+    _Sounds(hSound).pDeclick=NULL
+  end if
   *phSound = -1
    return true
 end function
@@ -2869,6 +2947,13 @@ function FBS_Play_Wave(byval hWave  as integer           , _
         .pOrg = .pBuf
       end if
     end if
+    if .pDeclick=NULL then
+      .pDeclick = callocate(_Plugs(_Plug).Buffersize+512)
+      if (.pDeclick=NULL) then
+        dprint( "fbs_play_wave: ERROR out of memory !")
+        beep : sleep : end 1
+      end if
+    end if
   #ifndef NO_CALLBACK
     .Callback       = NULL
     .EnabledCallback= false
@@ -2879,8 +2964,6 @@ function FBS_Play_Wave(byval hWave  as integer           , _
     .Paused = false
     .Muted  = false
     .LastPlay  = NULL
-    .LastL     = 0
-    .LastR     = 0
     .HadOutput = false
 
     FBS_Set_SoundPan(index,Pan)
@@ -2928,6 +3011,13 @@ function FBS_Create_Sound(byval hWave  as integer  , _
         .pOrg = .pBuf
       end if
     end if
+    if .pDeclick = NULL then
+      .pDeclick = callocate(_Plugs(_Plug).Buffersize+512)
+      if (.pDeclick = NULL) then
+        dprint("fbs_create_sound: ERROR out of memory !")
+        beep : sleep : end 1
+      end if
+    end if
 #ifndef NO_CALLBACK
     .Callback       = NULL
     .EnabledCallback= false
@@ -2938,8 +3028,6 @@ function FBS_Create_Sound(byval hWave  as integer  , _
     .Paused         = false
     .Muted          = false
     .LastPlay       = NULL
-    .LastL          = 0
-    .LastR          = 0
     .HadOutput      = false
     FBS_Set_SoundPan(index,0.0)
     .phSound       = hSound

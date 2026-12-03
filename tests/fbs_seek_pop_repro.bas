@@ -96,11 +96,36 @@ function BufBoundary(byval eventIdx as integer, byval nFrames as integer) as int
   return b
 end function
 
+function RmsRatio(byval i0 as integer, byval n as integer) as double
+  const SINE_RMS = 8485.28137423857
+  dim as integer i1 = i0 + n
+  if i0 < 0 then i0 = 0
+  if i1 > gWriteIdx then i1 = gWriteIdx
+  dim as integer cnt = i1 - i0
+  if cnt <= 0 then return 0.0
+  dim as double s = 0.0
+  for i as integer = i0 to i1 - 1
+    dim as double v = cdbl(gCap[i])
+    s += v * v
+  next
+  dim as double rms = sqr(s / cdbl(cnt))
+  return rms / SINE_RMS
+end function
+
+function FmtRatio(byval r as double) as string
+  dim as integer ri = cint(r * 100.0)
+  if ri < 0 then ri = 0
+  dim as integer ip = ri \ 100
+  dim as integer fp = ri mod 100
+  return str(ip) & "." & right("00" & str(fp), 2)
+end function
+
 sub ReportEvent(byval evName as string, byval eventIdx as integer, byval nFrames as integer)
   dim as integer b = BufBoundary(eventIdx, nFrames)
   dim as integer d = MaxDelta(b, b + 512)
   dim as integer c = MaxCurv(b, b + 512)
-  print "EVENT " & evName & " maxdelta=" & str(d) & " maxcurv=" & str(c)
+  dim as double rr = RmsRatio(b, 220)
+  print "EVENT " & evName & " maxdelta=" & str(d) & " maxcurv=" & str(c) & " rmsratio=" & FmtRatio(rr)
 end sub
 
 sub WriteWav(byval filename as string)
