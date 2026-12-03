@@ -32,6 +32,8 @@ const THRESHOLD    = 3000
 dim shared as FBS_SAMPLE ptr gCap = NULL
 dim shared as integer gCapSamples = 0
 dim shared as integer gWriteIdx = 0
+dim shared as integer gSeekIdx(0 to 7)
+dim shared as integer gUnpauseIdx = 0
 
 sub MasterCapture(byval pBuf as FBS_SAMPLE ptr, _
                   byval nChans as integer, _
@@ -58,6 +60,17 @@ function MaxDelta(byval i0 as integer, byval i1 as integer) as integer
   return m
 end function
 
+function MaxCurv(byval i0 as integer, byval i1 as integer) as integer
+  dim as integer m = 0
+  if i0 < 1 then i0 = 1
+  if i1 > gWriteIdx then i1 = gWriteIdx
+  for i as integer = i0 + 1 to i1 - 1
+    dim as integer c = abs(cint(gCap[i - 1]) - 2 * cint(gCap[i]) + cint(gCap[i + 1]))
+    if c > m then m = c
+  next
+  return m
+end function
+
 function CountSpikes(byval i0 as integer, byval i1 as integer, byval thr as integer) as integer
   dim as integer c = 0
   if i0 < 1 then i0 = 1
@@ -77,11 +90,61 @@ sub WaitForSamples(byval targetIdx as integer, byval timeoutMs as integer)
   wend
 end sub
 
+function BufBoundary(byval eventIdx as integer, byval nFrames as integer) as integer
+  if nFrames < 1 then nFrames = 1
+  dim as integer b = ((eventIdx + nFrames - 1) \ nFrames) * nFrames
+  return b
+end function
+
+sub ReportEvent(byval evName as string, byval eventIdx as integer, byval nFrames as integer)
+  dim as integer b = BufBoundary(eventIdx, nFrames)
+  dim as integer d = MaxDelta(b, b + 512)
+  dim as integer c = MaxCurv(b, b + 512)
+  print "EVENT " & evName & " maxdelta=" & str(d) & " maxcurv=" & str(c)
+end sub
+
+sub WriteWav(byval filename as string)
+  dim as integer n = gWriteIdx
+  if n < 0 then n = 0
+  if n > gCapSamples then n = gCapSamples
+  dim as integer dataBytes = n * 2
+  dim as integer fileSize = 36 + dataBytes
+  dim as integer f = freefile()
+  if open(filename for binary access write as #f) <> 0 then exit sub
+  dim as ubyte hdr(0 to 43)
+  ' RIFF
+  hdr(0)=asc("R"):hdr(1)=asc("I"):hdr(2)=asc("F"):hdr(3)=asc("F")
+  dim as integer v = fileSize
+  hdr(4)=v and &HFF:hdr(5)=(v shr 8) and &HFF:hdr(6)=(v shr 16) and &HFF:hdr(7)=(v shr 24) and &HFF
+  hdr(8)=asc("W"):hdr(9)=asc("A"):hdr(10)=asc("V"):hdr(11)=asc("E")
+  ' fmt
+  hdr(12)=asc("f"):hdr(13)=asc("m"):hdr(14)=asc("t"):hdr(15)=asc(" ")
+  hdr(16)=16:hdr(17)=0:hdr(18)=0:hdr(19)=0 ' fmt chunk size
+  hdr(20)=1:hdr(21)=0 ' PCM
+  hdr(22)=1:hdr(23)=0 ' channels
+  v = SRATE
+  hdr(24)=v and &HFF:hdr(25)=(v shr 8) and &HFF:hdr(26)=(v shr 16) and &HFF:hdr(27)=(v shr 24) and &HFF
+  v = SRATE * 2 ' byte rate
+  hdr(28)=v and &HFF:hdr(29)=(v shr 8) and &HFF:hdr(30)=(v shr 16) and &HFF:hdr(31)=(v shr 24) and &HFF
+  hdr(32)=2:hdr(33)=0 ' block align
+  hdr(34)=16:hdr(35)=0 ' bits
+  ' data
+  hdr(36)=asc("d"):hdr(37)=asc("a"):hdr(38)=asc("t"):hdr(39)=asc("a")
+  v = dataBytes
+  hdr(40)=v and &HFF:hdr(41)=(v shr 8) and &HFF:hdr(42)=(v shr 16) and &HFF:hdr(43)=(v shr 24) and &HFF
+  put #f,,hdr()
+  if n > 0 then put #f,,gCap[0], n
+  close #f
+end sub
+
 '
 ' main
 '
 chdir(exepath())
 fbs_Set_PlugPath(FBSOUND_DLL_PATH)
+
+dim as string wavName = command(1)
+if len(wavName) = 0 then wavName = "seekpop_capture.wav"
 
 gCap = callocate(CAP_SAMPLES + 1, sizeof(FBS_SAMPLE))
 gCapSamples = CAP_SAMPLES
@@ -176,7 +239,9 @@ dim as integer controlStart = gWriteIdx
 WaitForSamples(controlStart + SRATE * 2, 4000)
 dim as integer controlEnd = gWriteIdx
 dim as integer controlMax = MaxDelta(controlStart + 1, controlEnd)
+dim as integer controlCurv = MaxCurv(controlStart + 1, controlEnd)
 print "CONTROL maxdelta=" & str(controlMax)
+print "CONTROL maxcurv=" & str(controlCurv)
 
 ' --- SEEK while playing: 3 seconds, 8 seeks ---
 dim as double seekFracs(0 to 7) = {0.13, 0.71, 0.37, 0.93, 0.55, 0.21, 0.83, 0.47}
@@ -190,14 +255,17 @@ for seekIdx as integer = 0 to 7
   if frameOff < 0 then frameOff = 0
   if frameOff >= nWaveFrames then frameOff = nWaveFrames - 1
   pTarget = lpWaveStart + frameOff
+  gSeekIdx(seekIdx) = gWriteIdx
   fbs_Set_SoundPointers(hSound, NULL, pTarget, NULL)
   sleep 375, 1
 next seekIdx
 WaitForSamples(gWriteIdx + SRATE \ 10, 1000)
 dim as integer seekEnd = gWriteIdx
 dim as integer seekMax = MaxDelta(seekStart + 1, seekEnd)
+dim as integer seekCurv = MaxCurv(seekStart + 1, seekEnd)
 dim as integer seekSpikes = CountSpikes(seekStart + 1, seekEnd, THRESHOLD)
 print "SEEK maxdelta=" & str(seekMax) & " spikes=" & str(seekSpikes)
+print "SEEK maxcurv=" & str(seekCurv)
 
 ' --- SEEK while paused: pause, seek to 0.71, wait, unpause, measure first buffer ---
 fbs_Set_SoundPaused(hSound, true)
@@ -210,16 +278,26 @@ fbs_Set_SoundPointers(hSound, NULL, pPausedTarget, NULL)
 sleep 100, 1
 
 dim as integer resumeIdx = gWriteIdx
+gUnpauseIdx = gWriteIdx
 fbs_Set_SoundPaused(hSound, false)
 WaitForSamples(resumeIdx + nFrames, 2000)
 dim as integer pausedMax = MaxDelta(resumeIdx, resumeIdx + nFrames)
+dim as integer pausedCurv = MaxCurv(resumeIdx, resumeIdx + nFrames)
 print "PAUSEDSEEK maxdelta=" & str(pausedMax)
+print "PAUSEDSEEK maxcurv=" & str(pausedCurv)
+
+for ev as integer = 0 to 7
+  ReportEvent(str(ev + 1), gSeekIdx(ev), nFrames)
+next
+ReportEvent("9", gUnpauseIdx, nFrames)
 
 if (seekSpikes >= 1) and (controlMax < THRESHOLD) then
   print "REPRODUCED"
 else
   print "NOT REPRODUCED"
 end if
+
+WriteWav(wavName)
 
 fbs_Disable_MasterCallback()
 fbs_Set_SoundPaused(hSound, true)
