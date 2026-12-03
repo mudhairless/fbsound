@@ -109,7 +109,7 @@ jobs:
           path: |
             C:\deps
             C:\toolchains
-          key: xiph-ogg-1.3.5-vorbis-1.3.7-libmad-0.16.5-winlibs-16.2.0
+          key: xiph-ogg-1.3.5-vorbis-1.3.7-libmad-0.15.1b-winlibs-16.2.0
 
       # The gcc bundled with fbc is a stripped codegen kit (no C headers,
       # no sysroot), so the deps are built with full standalone winlibs
@@ -133,10 +133,10 @@ jobs:
           mkdir -p /tmp/xiph && cd /tmp/xiph
           curl -L -O https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz
           curl -L -O https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz
-          curl -L -o libmad-0.16.5.tar.xz http://deb.debian.org/debian/pool/main/libm/libmad/libmad_0.16.5.orig.tar.xz
+          curl -L -o libmad-0.15.1b.tar.gz http://deb.debian.org/debian/pool/main/libm/libmad/libmad_0.15.1b.orig.tar.gz
           tar -xzf libogg-1.3.5.tar.gz
           tar -xzf libvorbis-1.3.7.tar.gz
-          tar -xJf libmad-0.16.5.tar.xz
+          tar -xzf libmad-0.15.1b.tar.gz
           echo 'int main(void){return 0;}' > /tmp/probe.c
           for BITS in 64 32; do
             TCBIN=$(dirname "$(find /c/toolchains/win$BITS -name gcc.exe | head -1)")
@@ -153,7 +153,7 @@ jobs:
             cd /tmp/xiph/libvorbis-1.3.7
             ./configure --prefix="C:/deps/win$BITS" --disable-shared --enable-static --with-ogg="C:/deps/win$BITS"
             make -j2 && make install && make distclean
-            cd /tmp/xiph/libmad-0.16.5
+            cd /tmp/xiph/libmad-0.15.1b
             ./configure --prefix="C:/deps/win$BITS" --disable-shared --enable-static
             make -j2 && make install && make distclean
             cd /tmp/xiph
