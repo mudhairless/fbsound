@@ -411,87 +411,147 @@ sub _FillBuffer(byval pArg as any ptr)
 
   ' nothing or only one stream are playing?
   if (nPlayingSounds>0) then
-  
+
     for i=0 to _nSounds-1
       ' is sound active ?
       if cbool(_Sounds(i).pStart<>NULL ) andalso _
-         cbool(_Sounds(i).pBuf  <>NULL ) andalso _ 
-         cbool(_Sounds(i).nLoops  >0    ) andalso _
-         (_Sounds(i).Paused  =false) then
+         cbool(_Sounds(i).pBuf  <>NULL ) andalso _
+         cbool(_Sounds(i).nLoops  >0    ) then
 
-        if (_Sounds(i).Muted=false) then 
-          MixerChannels(nChannels)=_Sounds(i).pBuf
-          nChannels+=1
-          if _Sounds(i).Speed=1.0 then 
-             _copyright(_Sounds(i).pBuf  , _
-                        _Sounds(i).pUserStart, _
-                       @_Sounds(i).pPlay , _
-                        _Sounds(i).pUserEnd  , _
-                       @_Sounds(i).nLoops , _
-                        Plug->Buffersize  )
+        if (_Sounds(i).Paused=false) then
 
-          elseif _Sounds(i).Speed>0.0 then  
-            _copysliceright(_Sounds(i).pBuf  , _
-                            _Sounds(i).pUserStart, _
-                           @_Sounds(i).pPlay , _
-                            _Sounds(i).pUserEnd  , _
-                           @_Sounds(i).nLoops , _
-                            _Sounds(i).Speed  , _
-                            Plug->Buffersize  )
-          else
-            _copysliceleft(_Sounds(i).pBuf  , _
-                           _Sounds(i).pUserStart, _
-                          @_Sounds(i).pPlay , _
-                           _Sounds(i).pUserEnd  , _
-                          @_Sounds(i).nLoops , _
-                           _Sounds(i).Speed  , _
-                           Plug->Buffersize  )
-          end if
-          if _Sounds(i).Volume<>1.0 then
-            _scale(_Sounds(i).pBuf,_Sounds(i).pBuf,_Sounds(i).Volume,Plug->Buffersize)
-          end if
-          ' paning needs stereo
-          if _Plugs(_Plug).Fmt.nChannels=2 then
-            if _Sounds(i).pan<>0.0 then
-               _pan(_Sounds(i).pBuf  , _
-                    _Sounds(i).pBuf  , _
-                    _Sounds(i).lVolume, _
-                    _Sounds(i).rVolume, _
-                    Plug->Buffersize  )
+          if (_Sounds(i).Muted=false) then
+            dim as ubyte ptr playBefore = _Sounds(i).pPlay
+            dim as boolean   doRamp = false
+            dim as short     rampL = 0
+            dim as short     rampR = 0
+            if (_Sounds(i).HadOutput=false) then
+              doRamp = true
+              rampL = 0 : rampR = 0
+            elseif (playBefore <> _Sounds(i).LastPlay) then
+              doRamp = true
+              rampL = _Sounds(i).LastL
+              rampR = _Sounds(i).LastR
             end if
-          end if
-          
+
+            MixerChannels(nChannels)=_Sounds(i).pBuf
+            nChannels+=1
+            if _Sounds(i).Speed=1.0 then
+               _copyright(_Sounds(i).pBuf  , _
+                          _Sounds(i).pUserStart, _
+                         @_Sounds(i).pPlay , _
+                          _Sounds(i).pUserEnd  , _
+                         @_Sounds(i).nLoops , _
+                          Plug->Buffersize  )
+
+            elseif _Sounds(i).Speed>0.0 then
+              _copysliceright(_Sounds(i).pBuf  , _
+                              _Sounds(i).pUserStart, _
+                             @_Sounds(i).pPlay , _
+                              _Sounds(i).pUserEnd  , _
+                             @_Sounds(i).nLoops , _
+                              _Sounds(i).Speed  , _
+                              Plug->Buffersize  )
+            else
+              _copysliceleft(_Sounds(i).pBuf  , _
+                             _Sounds(i).pUserStart, _
+                            @_Sounds(i).pPlay , _
+                             _Sounds(i).pUserEnd  , _
+                            @_Sounds(i).nLoops , _
+                             _Sounds(i).Speed  , _
+                             Plug->Buffersize  )
+            end if
+            if _Sounds(i).Volume<>1.0 then
+              _scale(_Sounds(i).pBuf,_Sounds(i).pBuf,_Sounds(i).Volume,Plug->Buffersize)
+            end if
+            ' paning needs stereo
+            if _Plugs(_Plug).Fmt.nChannels=2 then
+              if _Sounds(i).pan<>0.0 then
+                 _pan(_Sounds(i).pBuf  , _
+                      _Sounds(i).pBuf  , _
+                      _Sounds(i).lVolume, _
+                      _Sounds(i).rVolume, _
+                      Plug->Buffersize  )
+              end if
+            end if
+
+            ' declick: ramp at discontinuities (seek/restart/loop-region change/start)
+            if doRamp then
+              dim as integer rampFrames = (Plug->Fmt.nRate * 5) \ 1000
+              if rampFrames < 1 then rampFrames = 1
+              dim as integer nFramesBuf = Plug->Buffersize \ Plug->Framesize
+              if rampFrames > nFramesBuf then rampFrames = nFramesBuf
+              dim as short ptr pS = cptr(short ptr, _Sounds(i).pBuf)
+              dim as integer nCh = Plug->Fmt.nChannels
+              if nCh < 1 then nCh = 1
+              if nCh > 2 then nCh = 2
+              for f as integer = 0 to rampFrames - 1
+                dim as integer wNew = f + 1
+                dim as integer wOld = rampFrames - wNew
+                dim as integer idx = f * nCh
+                dim as integer s0 = (cint(rampL) * wOld + cint(pS[idx]) * wNew) \ rampFrames
+                if s0 < -32768 then s0 = -32768
+                if s0 >  32767 then s0 =  32767
+                pS[idx] = cshort(s0)
+                if nCh > 1 then
+                  dim as integer s1 = (cint(rampR) * wOld + cint(pS[idx+1]) * wNew) \ rampFrames
+                  if s1 < -32768 then s1 = -32768
+                  if s1 >  32767 then s1 =  32767
+                  pS[idx+1] = cshort(s1)
+                end if
+              next
+            end if
+
+            ' store expected position and last sample for next fill
+            _Sounds(i).LastPlay = _Sounds(i).pPlay
+            dim as integer nLast = (Plug->Buffersize \ Plug->Framesize) - 1
+            if nLast < 0 then nLast = 0
+            dim as short ptr pLastS = cptr(short ptr, _Sounds(i).pBuf) + (nLast * Plug->Fmt.nChannels)
+            _Sounds(i).LastL = pLastS[0]
+            if Plug->Fmt.nChannels > 1 then
+              _Sounds(i).LastR = pLastS[1]
+            else
+              _Sounds(i).LastR = pLastS[0]
+            end if
+            _Sounds(i).HadOutput = true
+
 #ifndef NO_CALLBACK
-          ' user sound callback
-          if cbool(_Sounds(i).Callback<>NULL) and (_Sounds(i).EnabledCallback=true) then
-            _Sounds(i).Callback(cptr(short ptr,_Sounds(i).pBuf), _
-                                Plug->FMT.nChannels        , _
-                                Plug->Buffersize shr Plug->FMT.nChannels)
-          end if
+            ' user sound callback
+            if cbool(_Sounds(i).Callback<>NULL) and (_Sounds(i).EnabledCallback=true) then
+              _Sounds(i).Callback(cptr(short ptr,_Sounds(i).pBuf), _
+                                  Plug->FMT.nChannels        , _
+                                  Plug->Buffersize shr Plug->FMT.nChannels)
+            end if
 #endif
-        else ' only move playpointer
-          if (_Sounds(i).Speed=1.0) then
-            _moveright(_Sounds(i).pUserStart, _
-                      @_Sounds(i).pPlay , _
-                       _Sounds(i).pUserEnd  , _
-                      @_Sounds(i).nLoops , _
-                       Plug->Buffersize)
-          elseif (_Sounds(i).Speed>0.0) then
-            _movesliceright(_Sounds(i).pUserStart, _
-                           @_Sounds(i).pPlay , _
-                            _Sounds(i).pUserEnd  , _
-                           @_Sounds(i).nLoops , _
-                            _Sounds(i).Speed  , _
-                            Plug->Buffersize)
-          else
-            _movesliceleft(_Sounds(i).pUserStart, _
-                          @_Sounds(i).pPlay , _
-                           _Sounds(i).pUserEnd  , _
-                          @_Sounds(i).nLoops , _
-                           _Sounds(i).Speed  , _
-                           Plug->Buffersize)
-          end if    
-        end if ' is muted
+          else ' only move playpointer
+            if (_Sounds(i).Speed=1.0) then
+              _moveright(_Sounds(i).pUserStart, _
+                        @_Sounds(i).pPlay , _
+                         _Sounds(i).pUserEnd  , _
+                        @_Sounds(i).nLoops , _
+                         Plug->Buffersize)
+            elseif (_Sounds(i).Speed>0.0) then
+              _movesliceright(_Sounds(i).pUserStart, _
+                             @_Sounds(i).pPlay , _
+                              _Sounds(i).pUserEnd  , _
+                             @_Sounds(i).nLoops , _
+                              _Sounds(i).Speed  , _
+                              Plug->Buffersize)
+            else
+              _movesliceleft(_Sounds(i).pUserStart, _
+                            @_Sounds(i).pPlay , _
+                             _Sounds(i).pUserEnd  , _
+                            @_Sounds(i).nLoops , _
+                             _Sounds(i).Speed  , _
+                             Plug->Buffersize)
+            end if
+            _Sounds(i).HadOutput = false
+          end if ' is muted
+
+        else ' paused
+          _Sounds(i).HadOutput = false
+        end if ' not paused
+
       end if ' is sound active
       ' soundplayback are ready
       if (_Sounds(i).pStart<>NULL) andalso (_Sounds(i).nLoops<1) then
@@ -2818,6 +2878,10 @@ function FBS_Play_Wave(byval hWave  as integer           , _
     .Volume = Volume
     .Paused = false
     .Muted  = false
+    .LastPlay  = NULL
+    .LastL     = 0
+    .LastR     = 0
+    .HadOutput = false
 
     FBS_Set_SoundPan(index,Pan)
     if hSound <> NULL then 
@@ -2873,6 +2937,10 @@ function FBS_Create_Sound(byval hWave  as integer  , _
     .Volume         = 1.0
     .Paused         = false
     .Muted          = false
+    .LastPlay       = NULL
+    .LastL          = 0
+    .LastR          = 0
+    .HadOutput      = false
     FBS_Set_SoundPan(index,0.0)
     .phSound       = hSound
     .Usercontrol    = true
