@@ -30,7 +30,7 @@ typedef unsigned char Uint8;
 #define FILTER_DARKNESS_6581 22.0                               // the bigger the value, the darker the filter control is (that is, cutoff frequency increases less with the same cutoff-value)
 #define FILTER_DISTORTION_6581 0.0016                           // the bigger the value the more of resistance-modulation (filter distortion) is applied for 6581 cutoff-control
 
-int OUTPUT_SCALEDOWN = SID_CHANNEL_AMOUNT * 16 + 26;
+static int OUTPUT_SCALEDOWN = SID_CHANNEL_AMOUNT * 16 + 26;
 // //raw output divided by this after multiplied by main volume, this also compensates for filter-resonance emphasis to avoid distortion
 
 enum
@@ -52,47 +52,47 @@ enum
   OFF3_BITMASK = 0x80
 };
 
-float clock_ratio = CLOCK_RATIO_DEFAULT;
+static float clock_ratio = CLOCK_RATIO_DEFAULT;
 
 // SID-emulation variables:
-const byte FILTSW[9] = {1, 2, 4, 1, 2, 4, 1, 2, 4};
-byte ADSRstate[9], expcnt[9], prevSR[9], sourceMSBrise[9];
-short int envcnt[9];
-unsigned int prevwfout[9], prevwavdata[9], sourceMSB[3], noise_LFSR[9];
-int phaseaccu[9], prevaccu[9], prevlowpass[3], prevbandpass[3];
-float ratecnt[9], cutoff_ratio_8580, cutoff_steepness_6581, cap_6581_reciprocal; //, cutoff_ratio_6581, cutoff_bottom_6581, cutoff_top_6581;
+static const byte FILTSW[9] = {1, 2, 4, 1, 2, 4, 1, 2, 4};
+static byte ADSRstate[9], expcnt[9], prevSR[9], sourceMSBrise[9];
+static short int envcnt[9];
+static unsigned int prevwfout[9], prevwavdata[9], sourceMSB[3], noise_LFSR[9];
+static int phaseaccu[9], prevaccu[9], prevlowpass[3], prevbandpass[3];
+static float ratecnt[9], cutoff_ratio_8580, cutoff_steepness_6581, cap_6581_reciprocal; //, cutoff_ratio_6581, cutoff_bottom_6581, cutoff_top_6581;
 // player-related variables:
-int SIDamount = 1, SID_model[3] = {8580, 8580, 8580}, requested_SID_model = -1, sampleratio;
+static int SIDamount = 1, SID_model[3] = {8580, 8580, 8580}, requested_SID_model = -1, sampleratio;
 
-byte *filedata;             // pointer to incoming psid data
+static byte *filedata;             // pointer to incoming psid data
 #if MEMORY_ALLOCATION_LOGIC==1
-  byte *memory = NULL;
+  static byte *memory = NULL;
 #elif MEMORY_ALLOCATION_LOGIC==2
-  byte *memory = NULL;
+  static byte *memory = NULL;
 #elif MEMORY_ALLOCATION_LOGIC==3
   // static memory
-  byte memory[MAX_DATA_LEN];  // represents the memory map of the virtual C64 environment
+  static byte memory[MAX_DATA_LEN];  // represents the memory map of the virtual C64 environment
 #elif MEMORY_ALLOCATION_LOGIC==4
   memory.clear();
 #endif
 
-byte timermode[0x20], SIDtitle[0x20], SIDauthor[0x20], SIDinfo[0x20];
+static byte timermode[0x20], SIDtitle[0x20], SIDauthor[0x20], SIDinfo[0x20];
 
-int subtune = 0;
-int default_tune = 0;
-int total_tunes = 0;
+static int subtune = 0;
+static int default_tune = 0;
+static int total_tunes = 0;
 
-int tunelength = -1, default_tunelength = 300, minutes = -1, seconds = -1;
-unsigned int initaddr, playaddr, playaddf, SID_address[3] = {0xD400, 0, 0};
-int samplerate = DEFAULT_SAMPLERATE;
-float framecnt = 0, frame_sampleperiod = DEFAULT_SAMPLERATE / PAL_FRAMERATE;
+static int tunelength = -1, default_tunelength = 300, minutes = -1, seconds = -1;
+static unsigned int initaddr, playaddr, playaddf, SID_address[3] = {0xD400, 0, 0};
+static int samplerate = DEFAULT_SAMPLERATE;
+static float framecnt = 0, frame_sampleperiod = DEFAULT_SAMPLERATE / PAL_FRAMERATE;
 // CPU (and CIA/VIC-IRQ) emulation constants and variables - avoiding internal/automatic variables to retain speed
-const byte flagsw[] = {0x01, 0x21, 0x04, 0x24, 0x00, 0x40, 0x08, 0x28}, branchflag[] = {0x80, 0x40, 0x01, 0x02};
-unsigned int PC = 0, pPC = 0, addr = 0, storadd = 0;
-short int A = 0, T = 0, SP = 0xFF;
-byte X = 0, Y = 0, IR = 0, ST = 0x00; // STATUS-flags: N V - B D I Z C
-float CPUtime = 0.0;
-unsigned char cycles = 0, finished = 0, dynCIA = 0;
+static const byte flagsw[] = {0x01, 0x21, 0x04, 0x24, 0x00, 0x40, 0x08, 0x28}, branchflag[] = {0x80, 0x40, 0x01, 0x02};
+static unsigned int PC = 0, pPC = 0, addr = 0, storadd = 0;
+static short int A = 0, T = 0, SP = 0xFF;
+static byte X = 0, Y = 0, IR = 0, ST = 0x00; // STATUS-flags: N V - B D I Z C
+static float CPUtime = 0.0;
+static unsigned char cycles = 0, finished = 0, dynCIA = 0;
 
 // function prototypes
 static void cSID_init(int samplerate);
@@ -104,7 +104,7 @@ static void init(byte subtune);
 // void play(void* userdata, Uint8 *stream, int len );
 static void play(Uint8 *stream, int len);
 static unsigned int combinedWF(unsigned char num, unsigned char channel, const unsigned int *wfarray, int index, unsigned char differ6581, byte freq);
-void createCombinedWF(const unsigned int *wfarray, float bitmul, float bitstrength, float treshold);
+static void createCombinedWF(const unsigned int *wfarray, float bitmul, float bitstrength, float treshold);
 
 //----------------------------- MAIN thread ----------------------------
 
@@ -850,10 +850,10 @@ static byte CPU() // the CPU emulation for SID/PRG playback (ToDo: CIA/VIC-IRQ/N
 #define PERIOD0 CLOCK_RATIO_DEFAULT // max(round(clock_ratio),9)
 #define STEP0 3                     // ceil(PERIOD0/9.0)
 
-float ADSRperiods[16] = {PERIOD0, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11720, 19532, 31251};
-byte ADSRstep[16] = {STEP0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+static float ADSRperiods[16] = {PERIOD0, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11720, 19532, 31251};
+static byte ADSRstep[16] = {STEP0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 
-const byte ADSR_exptable[256] = {1, 30, 30, 30, 30, 30, 30, 16, 16, 16, 16, 16, 16, 16, 16, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4,                                                                                   // pos0:1  pos6:30  pos14:16  pos26:8
+static const byte ADSR_exptable[256] = {1, 30, 30, 30, 30, 30, 30, 16, 16, 16, 16, 16, 16, 16, 16, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 4,                                                                                   // pos0:1  pos6:30  pos14:16  pos26:8
                                  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, // pos54:4 //pos93:2
                                  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
