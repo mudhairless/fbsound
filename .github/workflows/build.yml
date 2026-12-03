@@ -156,7 +156,11 @@ jobs:
           done
 
       - name: Write CI config.mk
-        # Same temporary decoder scope as the Linux job.
+        # Same temporary decoder scope as the Linux job. The explicit
+        # vorbis -l set repeats the libs in dependency order: the
+        # binding's #inclib order leaves libvorbisfile's references
+        # unresolved under the Windows static link (Linux resolves
+        # them through the shared libs' own dependencies).
         shell: msys2 {0}
         run: |
           printf '%s\n' \
@@ -164,6 +168,7 @@ jobs:
             'FBCFLAGS += -d NO_MP3' \
             'FBCFLAGS += -d NO_SID' \
             'FBCFLAGS += -d NO_PLUG_ARTS' \
+            'FBCFLAGS += -l vorbisfile -l vorbisenc -l vorbis -l ogg' \
             'FBCFLAGS += -p C:/deps/win64/lib' \
             'FBCFLAGS += -p C:/deps/win32/lib' \
             > config.mk
