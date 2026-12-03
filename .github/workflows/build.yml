@@ -17,7 +17,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc libasound2-dev libpipewire-0.3-dev
+          sudo apt-get install -y gcc libasound2-dev libpipewire-0.3-dev libogg-dev libvorbis-dev libxpm-dev libxrandr-dev
 
       - name: Cache FreeBASIC
         id: cache-fbc
@@ -84,7 +84,7 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: make
+          install: make mingw-w64-x86_64-libvorbis mingw-w64-i686-libvorbis
 
       - name: Cache FreeBASIC
         id: cache-fbc
@@ -109,6 +109,8 @@ jobs:
             'FBCFLAGS += -d NO_MOD' \
             'FBCFLAGS += -d NO_MP3' \
             'FBCFLAGS += -d NO_SID' \
+            'FBCFLAGS += -p C:/msys64/mingw64/lib' \
+            'FBCFLAGS += -p C:/msys64/mingw32/lib' \
             > config.mk
 
       - name: Build static libs and compile tests (win64, then win32)
