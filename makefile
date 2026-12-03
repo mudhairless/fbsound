@@ -43,6 +43,8 @@ endif
 
 FBCFLAGS += -w pedantic -mt -gen gcc -asm intel
 PICFLAGS :=
+CXX ?= g++
+AR ?= ar
 
 -include config.mk
 
@@ -59,6 +61,7 @@ LIBDIR := ./lib/$(TARGET)
 BINDIR := ./bin/$(TARGET)
 INCDIR := ./inc
 TSTDIR := ./tests
+CSIDDIR := ./third_party/csid
 
 ifeq ($(TARGET),win32)
     FBCFLAGS += -target win32 -arch 686
@@ -97,7 +100,7 @@ COMMON_LIBS := $(LIBDIR)/libfbscpu.a $(LIBDIR)/libfbsdsp.a
 
 # Everything that can be produced for this TARGET, so clean also removes
 # artifacts left behind after switching between static and shared builds.
-ALL_TARGETS := $(COMMON_LIBS) $(LIBDIR)/libfbsound.a
+ALL_TARGETS := $(COMMON_LIBS) $(LIBDIR)/libfbsound.a $(LIBDIR)/libcsid.a
 ifeq ($(TARGET_OS),win32)
     ALL_TARGETS += \
         $(BINDIR)/fbsound-$(BITS).dll \
@@ -146,7 +149,7 @@ endif
 
 TARGETS := $(COMMON_LIBS) $(LIB_TARGETS)
 ifndef SHARED
-    TARGETS += $(LIBDIR)/libfbsound.a
+    TARGETS += $(LIBDIR)/libfbsound.a $(LIBDIR)/libcsid.a
 endif
 
 # Native executable naming follows the target OS: Windows uses .exe, while
@@ -224,7 +227,14 @@ $(BINDIR)/libfbsound-alsa-$(BITS).so : $(SRCDIR)/plug-alsa.bas $(CONFIG_MK) | $(
 	$(FBC) $(FBCFLAGS) $(PICFLAGS) -dylib $< -p $(LIBDIR) -x $@
 endif
 
-$(TSTDIR)/%$(EXE_EXT): $(TSTDIR)/%.bas $(TST_HDRS) $(CONFIG_MK)
+
+$(LIBDIR)/libcsidlight.o : $(CSIDDIR)/libcsidlight.cpp $(CSIDDIR)/libcsid.h $(CSIDDIR)/precalc.h $(CSIDDIR)/sidmemory.h $(CSIDDIR)/SIDConfig.h $(CONFIG_MK) | $(LIBDIR)
+	$(CXX) -O2 -fno-exceptions -fno-rtti -fPIC -c $< -o $@
+
+$(LIBDIR)/libcsid.a : $(LIBDIR)/libcsidlight.o | $(LIBDIR)
+	$(AR) rcs $@ $<
+
+$(TSTDIR)/%$(EXE_EXT): $(TSTDIR)/%.bas $(TST_HDRS) $(CONFIG_MK) $(LIBDIR)/libcsid.a
 	$(FBC) $(FBCFLAGS) $< -x $@
 
 .PHONY : clean
@@ -232,7 +242,7 @@ clean : clean-build clean-tests
 
 .PHONY : clean-build
 clean-build :
-	$(CMD_RM) -f $(ALL_TARGETS)
+	$(CMD_RM) -f $(ALL_TARGETS) $(LIBDIR)/libcsidlight.o
 
 .PHONY : clean-tests
 clean-tests :
