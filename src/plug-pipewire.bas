@@ -117,7 +117,7 @@ end sub
 private _
 sub BuildFormat(byval pod as any ptr, byval rate as long, byval channels as long)
   dim as spa_pod_object ptr o = cptr(spa_pod_object ptr,pod)
-  dim as ulong pos(0 to 1)
+  dim as ulong chPos(0 to 1)
   dim as integer posCount
   o->pod.size=sizeof(spa_pod_object_body)
   o->pod.kind=SPA_TYPE_Object
@@ -130,14 +130,14 @@ sub BuildFormat(byval pod as any ptr, byval rate as long, byval channels as long
   SetIntProp pod,offset,SPA_FORMAT_AUDIO_rate    ,rate
   SetIntProp pod,offset,SPA_FORMAT_AUDIO_channels,channels
   if channels=1 then
-    pos(0)=SPA_AUDIO_CHANNEL_MONO
+    chPos(0)=SPA_AUDIO_CHANNEL_MONO
     posCount=1
   else
-    pos(0)=SPA_AUDIO_CHANNEL_FL
-    pos(1)=SPA_AUDIO_CHANNEL_FR
+    chPos(0)=SPA_AUDIO_CHANNEL_FL
+    chPos(1)=SPA_AUDIO_CHANNEL_FR
     posCount=channels
   end if
-  SetIdArrayProp pod,offset,SPA_FORMAT_AUDIO_position,@pos(0),posCount
+  SetIdArrayProp pod,offset,SPA_FORMAT_AUDIO_position,@chPos(0),posCount
 end sub
 
 private _
