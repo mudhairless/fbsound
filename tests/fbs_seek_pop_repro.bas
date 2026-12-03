@@ -212,7 +212,7 @@ sleep 100, 1
 dim as integer resumeIdx = gWriteIdx
 fbs_Set_SoundPaused(hSound, false)
 WaitForSamples(resumeIdx + nFrames, 2000)
-dim as integer pausedMax = MaxDelta(resumeIdx + 1, resumeIdx + nFrames)
+dim as integer pausedMax = MaxDelta(resumeIdx, resumeIdx + nFrames)
 print "PAUSEDSEEK maxdelta=" & str(pausedMax)
 
 if (seekSpikes >= 1) and (controlMax < THRESHOLD) then
