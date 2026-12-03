@@ -1419,17 +1419,14 @@ extern "C" void libcsid_play(int tune_index)
   init((byte)subtune);
 }
 
-extern "C" void libcsid_render(void *buffer, int nChannels, int nBytes)
+extern "C" void libcsid_render(void *buffer, int nChannels, int nFrames)
 {
-  if (buffer == 0 || nBytes <= 0) return;
+  if (buffer == 0 || nFrames <= 0) return;
   if (nChannels <= 1) {
-    play((Uint8 *)buffer, nBytes);
+    play((Uint8 *)buffer, nFrames * 2);
     return;
   }
-  /* Render mono 16-bit samples and duplicate to interleaved stereo.
-     nBytes is total output bytes; each frame is nChannels * 2 bytes. */
-  int nFrames = nBytes / (nChannels * 2);
-  if (nFrames <= 0) return;
+  /* Render nFrames mono 16-bit samples and duplicate to interleaved channels. */
   int monoBytes = nFrames * 2;
   unsigned short *tmp = (unsigned short *)malloc((size_t)monoBytes);
   if (!tmp) return;
