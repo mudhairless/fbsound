@@ -34,6 +34,7 @@ dim shared as integer gCapSamples = 0
 dim shared as integer gWriteIdx = 0
 dim shared as integer gSeekIdx(0 to 7)
 dim shared as integer gUnpauseIdx = 0
+dim shared as double gBaseRms = 8485.28137423857
 
 sub MasterCapture(byval pBuf as FBS_SAMPLE ptr, _
                   byval nChans as integer, _
@@ -97,7 +98,6 @@ function BufBoundary(byval eventIdx as integer, byval nFrames as integer) as int
 end function
 
 function RmsRatio(byval i0 as integer, byval n as integer) as double
-  const SINE_RMS = 8485.28137423857
   dim as integer i1 = i0 + n
   if i0 < 0 then i0 = 0
   if i1 > gWriteIdx then i1 = gWriteIdx
@@ -109,7 +109,8 @@ function RmsRatio(byval i0 as integer, byval n as integer) as double
     s += v * v
   next
   dim as double rms = sqr(s / cdbl(cnt))
-  return rms / SINE_RMS
+  if gBaseRms <= 0.0 then return 0.0
+  return rms / gBaseRms
 end function
 
 function FmtRatio(byval r as double) as string
@@ -168,8 +169,21 @@ end sub
 chdir(exepath())
 fbs_Set_PlugPath(FBSOUND_DLL_PATH)
 
-dim as string wavName = command(1)
-if len(wavName) = 0 then wavName = "seekpop_capture.wav"
+dim as string arg1 = command(1)
+dim as string arg2 = command(2)
+dim as boolean fileMode = false
+dim as string inputFile = ""
+dim as string wavName = "seekpop_capture.wav"
+
+if len(arg1) > 0 then
+  if dir(arg1) <> "" then
+    fileMode = true
+    inputFile = arg1
+    if len(arg2) > 0 then wavName = arg2 else wavName = "seekpop_capture.wav"
+  else
+    wavName = arg1
+  end if
+end if
 
 gCap = callocate(CAP_SAMPLES + 1, sizeof(FBS_SAMPLE))
 gCapSamples = CAP_SAMPLES
@@ -199,23 +213,32 @@ if nFrames < 1 then nFrames = REQ_FRAMES
 dim as integer hWave = 0, hSound = 0
 dim as FBS_SAMPLE ptr pSamples = NULL
 
-ok = fbs_Create_Wave(WAVE_SAMPLES, @hWave, @pSamples)
-if ok = false then
-  print "error: FBS_Create_Wave()"
-  print "CONTROL maxdelta=0"
-  print "SEEK maxdelta=0 spikes=0"
-  print "PAUSEDSEEK maxdelta=0"
-  print "NOT REPRODUCED"
-  deallocate(gCap)
-  end 0
-end if
+if fileMode then
+  ok = fbs_Load_WAVFile(inputFile, @hWave)
+  if ok = false then
+    print "error: fbs_Load_WAVFile() " & inputFile
+    deallocate(gCap)
+    end 0
+  end if
+else
+  ok = fbs_Create_Wave(WAVE_SAMPLES, @hWave, @pSamples)
+  if ok = false then
+    print "error: FBS_Create_Wave()"
+    print "CONTROL maxdelta=0"
+    print "SEEK maxdelta=0 spikes=0"
+    print "PAUSEDSEEK maxdelta=0"
+    print "NOT REPRODUCED"
+    deallocate(gCap)
+    end 0
+  end if
 
-dim as double w = 0.0
-dim as double wstep = PI2 * FREQ / SRATE
-for i as integer = 0 to WAVE_SAMPLES - 1
-  pSamples[i] = cint(sin(w) * AMP)
-  w += wstep
-next
+  dim as double w = 0.0
+  dim as double wstep = PI2 * FREQ / SRATE
+  for i as integer = 0 to WAVE_SAMPLES - 1
+    pSamples[i] = cint(sin(w) * AMP)
+    w += wstep
+  next
+end if
 
 ok = fbs_Create_Sound(hWave, @hSound)
 if ok = false then
@@ -234,6 +257,9 @@ fbs_Get_WavePointers(hWave, @lpWaveStart, @lpWaveEnd, @nCh)
 dim as integer nWaveFrames = lpWaveEnd - lpWaveStart
 if nCh > 1 then nWaveFrames \= nCh
 if nWaveFrames < 1 then nWaveFrames = WAVE_SAMPLES
+if fileMode then
+  print "INPUT file=" & inputFile & " samples=" & str(nWaveFrames)
+end if
 
 fbs_Set_MasterCallback(@MasterCapture)
 fbs_Enable_MasterCallback()
@@ -265,8 +291,26 @@ WaitForSamples(controlStart + SRATE * 2, 4000)
 dim as integer controlEnd = gWriteIdx
 dim as integer controlMax = MaxDelta(controlStart + 1, controlEnd)
 dim as integer controlCurv = MaxCurv(controlStart + 1, controlEnd)
+if fileMode then
+  dim as double s = 0.0
+  dim as integer c0 = controlStart + 1
+  dim as integer c1 = controlEnd
+  if c0 < 1 then c0 = 1
+  if c1 > gWriteIdx then c1 = gWriteIdx
+  dim as integer cnt = c1 - c0
+  if cnt > 0 then
+    for ci as integer = c0 to c1 - 1
+      dim as double cv = cdbl(gCap[ci])
+      s += cv * cv
+    next
+    gBaseRms = sqr(s / cdbl(cnt))
+  end if
+else
+  gBaseRms = 8485.28137423857
+end if
 print "CONTROL maxdelta=" & str(controlMax)
 print "CONTROL maxcurv=" & str(controlCurv)
+print "BASERMS " & str(cint(gBaseRms))
 
 ' --- SEEK while playing: 3 seconds, 8 seeks ---
 dim as double seekFracs(0 to 7) = {0.13, 0.71, 0.37, 0.93, 0.55, 0.21, 0.83, 0.47}
@@ -316,10 +360,14 @@ for ev as integer = 0 to 7
 next
 ReportEvent("9", gUnpauseIdx, nFrames)
 
-if (seekSpikes >= 1) and (controlMax < THRESHOLD) then
-  print "REPRODUCED"
+if fileMode then
+  print "FILEMODE done"
 else
-  print "NOT REPRODUCED"
+  if (seekSpikes >= 1) and (controlMax < THRESHOLD) then
+    print "REPRODUCED"
+  else
+    print "NOT REPRODUCED"
+  end if
 end if
 
 WriteWav(wavName)
