@@ -71,16 +71,6 @@
 		end sub
 	end namespace
 #endif ' NO_PLUG_PIPEWIRE
-#ifndef NO_PLUG_ARTS
-	namespace fbsound.plug_arts
-		extern "c"
-			extern required as long
-		end extern
-		private sub ctor cdecl () constructor
-			required = 1
-		end sub
-	end namespace
-#endif ' NO_PLUG_ARTS
 #endif
 
 #endif ' __FB_OUT_DLL__ = 0

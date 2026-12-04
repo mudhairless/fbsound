@@ -34,7 +34,6 @@
 #ifdef __FB_LINUX__
  #ifndef __FB_64BIT__
   #define NO_PLUG_DSP
-  #define NO_PLUG_ARTS
  #endif  
 '#define NO_PLUG_ALSA 
 '#define NO_PLUG_PIPEWIRE

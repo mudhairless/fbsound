@@ -996,9 +996,6 @@ data "libfbsound-alsa-32.so"
   #ifndef NO_PLUG_DSP
 data "libfbsound-dsp-32.so"
   #endif
-  #ifndef NO_PLUG_ARTS  
-data "libfbsound-arts-32.so"
-  #endif
  #else
   ' linux 64-bit 
   #ifndef NO_PLUG_PIPEWIRE
