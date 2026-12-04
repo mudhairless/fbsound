@@ -52,13 +52,12 @@ jobs:
           sudo cmake --install /tmp/dumb-build
 
       - name: Write CI config.mk
-        # All decoder modules are on (MP3/MOD/SID bindings vendored).
-        # NO_PLUG_ARTS is permanent: aRts is unbuildable on current
-        # systems and the static target does not compile the aRts
-        # plug in.
+        # All decoder modules are on (MP3/MOD/SID bindings vendored)
+        # and the aRts plugout is removed from the tree, so config.mk
+        # carries no defines at all.
         run: |
           printf '%s\n' \
-            'FBCFLAGS += -d NO_PLUG_ARTS' \
+            '# no defines: full module set, aRts plugout removed' \
             > config.mk
 
       - name: Build static libs and compile tests (lin64)
@@ -172,7 +171,7 @@ jobs:
           done
 
       - name: Write CI config.mk
-        # Same temporary decoder scope as the Linux job. The explicit
+        # Same empty define set as the Linux job. The explicit
         # vorbis -l set repeats the libs in dependency order: the
         # binding's #inclib order leaves libvorbisfile's references
         # unresolved under the Windows static link (Linux resolves
@@ -183,7 +182,6 @@ jobs:
         shell: msys2 {0}
         run: |
           printf '%s\n' \
-            'FBCFLAGS += -d NO_PLUG_ARTS' \
             'FBCFLAGS += -l vorbisfile -l vorbisenc -l vorbis -l ogg' \
             'ifeq ($(TARGET),win64)' \
             'FBCFLAGS += -p C:/deps/win64/lib' \
