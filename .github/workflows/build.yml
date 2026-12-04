@@ -43,16 +43,21 @@ jobs:
       - name: Show compiler version
         run: fbc -version
 
+      - name: Build DUMB 2.0.3
+        run: |
+          curl -L -o /tmp/dumb.tar.gz https://github.com/kode54/dumb/archive/refs/tags/2.0.3.tar.gz
+          tar -xzf /tmp/dumb.tar.gz -C /tmp
+          cmake -S /tmp/dumb-2.0.3 -B /tmp/dumb-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_ALLEGRO4=OFF -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build /tmp/dumb-build -j2
+          sudo cmake --install /tmp/dumb-build
+
       - name: Write CI config.mk
-        # MOD/SID stay off until their .bi bindings are vendored
-        # into inc/ (MP3 landed with the vendored mad binding);
-        # remove one define at a time as each binding lands. NO_PLUG_ARTS is
-        # permanent: aRts is unbuildable on current systems and the
-        # static target does not compile the aRts plug in.
+        # All decoder modules are on (MP3/MOD/SID bindings vendored).
+        # NO_PLUG_ARTS is permanent: aRts is unbuildable on current
+        # systems and the static target does not compile the aRts
+        # plug in.
         run: |
           printf '%s\n' \
-            'FBCFLAGS += -d NO_MOD' \
-            'FBCFLAGS += -d NO_SID' \
             'FBCFLAGS += -d NO_PLUG_ARTS' \
             > config.mk
 
@@ -85,7 +90,7 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: make p7zip
+          install: make p7zip cmake
 
       - name: Cache FreeBASIC
         id: cache-fbc
@@ -109,7 +114,7 @@ jobs:
           path: |
             C:\deps
             C:\toolchains
-          key: xiph-ogg-1.3.5-vorbis-1.3.7-libmad-0.15.1b-winlibs-16.2.0
+          key: xiph-ogg-1.3.5-vorbis-1.3.7-libmad-0.15.1b-dumb-2.0.3-winlibs-16.2.0
 
       # The gcc bundled with fbc is a stripped codegen kit (no C headers,
       # no sysroot), so the deps are built with full standalone winlibs
@@ -126,7 +131,7 @@ jobs:
           7z x -y -o/c/toolchains/win64 winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64msvcrt-14.0.0-r3.7z
           7z x -y -o/c/toolchains/win32 winlibs-i686-posix-dwarf-gcc-16.2.0-mingw-w64msvcrt-14.0.0-r3.7z
 
-      - name: Build libogg, libvorbis and libmad
+      - name: Build libogg, libvorbis, libmad and dumb
         if: steps.cache-deps.outputs.cache-hit != 'true'
         shell: msys2 {0}
         run: |
@@ -134,9 +139,11 @@ jobs:
           curl -L -O https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz
           curl -L -O https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz
           curl -L -o libmad-0.15.1b.tar.gz http://deb.debian.org/debian/pool/main/libm/libmad/libmad_0.15.1b.orig.tar.gz
+          curl -L -o dumb-2.0.3.tar.gz https://github.com/kode54/dumb/archive/refs/tags/2.0.3.tar.gz
           tar -xzf libogg-1.3.5.tar.gz
           tar -xzf libvorbis-1.3.7.tar.gz
           tar -xzf libmad-0.15.1b.tar.gz
+          tar -xzf dumb-2.0.3.tar.gz
           sed -i 's/-fforce-mem//g' libmad-0.15.1b/configure
           echo 'int main(void){return 0;}' > /tmp/probe.c
           for BITS in 64 32; do
@@ -157,6 +164,10 @@ jobs:
             cd /tmp/xiph/libmad-0.15.1b
             ./configure --prefix="C:/deps/win$BITS" --disable-shared --enable-static
             make -j2 && make install && make distclean || exit 1
+            cd /tmp/xiph/dumb-2.0.3
+            cmake -S . -B build$BITS -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_ALLEGRO4=OFF -DCMAKE_INSTALL_PREFIX="C:/deps/win$BITS" -DCMAKE_C_COMPILER="$CC" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 || exit 1
+            cmake --build build$BITS -j2 && cmake --install build$BITS || exit 1
+            rm -rf build$BITS
             cd /tmp/xiph
           done
 
@@ -172,8 +183,6 @@ jobs:
         shell: msys2 {0}
         run: |
           printf '%s\n' \
-            'FBCFLAGS += -d NO_MOD' \
-            'FBCFLAGS += -d NO_SID' \
             'FBCFLAGS += -d NO_PLUG_ARTS' \
             'FBCFLAGS += -l vorbisfile -l vorbisenc -l vorbis -l ogg' \
             'ifeq ($(TARGET),win64)' \
@@ -190,12 +199,12 @@ jobs:
           echo "Using FreeBASIC in: $FBC_DIR"
           export PATH="$FBC_DIR:$PATH"
           fbc64.exe -version
-          make TARGET=win64 FBC=fbc64.exe build
-          make TARGET=win64 FBC=fbc64.exe tests
+          make TARGET=win64 FBC=fbc64.exe CXX=C:/toolchains/win64/mingw64/bin/g++.exe AR=C:/toolchains/win64/mingw64/bin/ar.exe build
+          make TARGET=win64 FBC=fbc64.exe CXX=C:/toolchains/win64/mingw64/bin/g++.exe AR=C:/toolchains/win64/mingw64/bin/ar.exe tests
           make TARGET=win64 clean
           fbc32.exe -version
-          make TARGET=win32 FBC=fbc32.exe build
-          make TARGET=win32 FBC=fbc32.exe tests
+          make TARGET=win32 FBC=fbc32.exe CXX=C:/toolchains/win32/mingw32/bin/g++.exe AR=C:/toolchains/win32/mingw32/bin/ar.exe build
+          make TARGET=win32 FBC=fbc32.exe CXX=C:/toolchains/win32/mingw32/bin/g++.exe AR=C:/toolchains/win32/mingw32/bin/ar.exe tests
 
       - name: Build shared libs (win64)
         shell: msys2 {0}
@@ -203,7 +212,7 @@ jobs:
           FBC_DIR=$(dirname "$(find /c/fbc -name fbc64.exe | head -1)")
           export PATH="$FBC_DIR:$PATH"
           make TARGET=win64 FBC=fbc64.exe clean
-          make TARGET=win64 FBC=fbc64.exe SHARED=1 build
+          make TARGET=win64 FBC=fbc64.exe CXX=C:/toolchains/win64/mingw64/bin/g++.exe AR=C:/toolchains/win64/mingw64/bin/ar.exe SHARED=1 build
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v7
