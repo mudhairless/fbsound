@@ -2256,12 +2256,17 @@ function FBS_Load_MODFile(byref Filename as string     , _
   *hWave=-1
   if _IsInit=false then return false
 
-  dim as any ptr duh = dumb_load_mod(filename)
-  if duh=0 then duh = dumb_load_s3m(filename)
-  if duh=0 then duh = dumb_load_it(filename)
-  if duh=0 then duh = dumb_load_xm(filename)
-  if duh=0 then duh = load_duh(filename)
-  if duh=0 then 
+  dim as DUMBFILE ptr df = dumbfile_open(filename)
+  dim as DUH      ptr duh = NULL
+  if df then
+    duh = dumb_read_mod(df, 0)
+    if duh=NULL then dumbfile_seek(df, 0, DFS_SEEK_SET) : duh = dumb_read_s3m(df)
+    if duh=NULL then dumbfile_seek(df, 0, DFS_SEEK_SET) : duh = dumb_read_it(df)
+    if duh=NULL then dumbfile_seek(df, 0, DFS_SEEK_SET) : duh = dumb_read_xm(df)
+    if duh=NULL then dumbfile_seek(df, 0, DFS_SEEK_SET) : duh = read_duh(df)
+    dumbfile_close(df)
+  end if
+  if duh=NULL then 
     dprint("FBS_Load_MODFile module loading failed!")
     return false
   end if
