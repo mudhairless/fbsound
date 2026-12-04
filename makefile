@@ -147,9 +147,9 @@ else ifeq ($(TARGET_OS),linux)
     endif
 endif
 
-TARGETS := $(COMMON_LIBS) $(LIB_TARGETS)
+TARGETS := $(COMMON_LIBS) $(LIB_TARGETS) $(LIBDIR)/libcsid.a
 ifndef SHARED
-    TARGETS += $(LIBDIR)/libfbsound.a $(LIBDIR)/libcsid.a
+    TARGETS += $(LIBDIR)/libfbsound.a
 endif
 
 # Native executable naming follows the target OS: Windows uses .exe, while
@@ -208,7 +208,7 @@ $(LIBDIR)/libfbsound.a : $(SRC_SRCS) $(BUILD_DEPS) | $(LIBDIR)
 	$(FBC) $(FBCFLAGS) -lib $(SRC_SRCS) -x $@
 
 ifeq ($(TARGET_OS),win32)
-$(BINDIR)/fbsound-$(BITS).dll : $(SRCDIR)/fbsound.bas $(BUILD_DEPS) | $(BINDIR)
+$(BINDIR)/fbsound-$(BITS).dll : $(SRCDIR)/fbsound.bas $(BUILD_DEPS) $(COMMON_LIBS) $(LIBDIR)/libcsid.a | $(BINDIR)
 	$(FBC) $(FBCFLAGS) -dll $< -p $(LIBDIR) -x $@
 
 $(BINDIR)/fbsound-ds-$(BITS).dll : $(SRCDIR)/plug-ds.bas $(CONFIG_MK) | $(BINDIR)
@@ -217,7 +217,7 @@ $(BINDIR)/fbsound-ds-$(BITS).dll : $(SRCDIR)/plug-ds.bas $(CONFIG_MK) | $(BINDIR
 $(BINDIR)/fbsound-mm-$(BITS).dll : $(SRCDIR)/plug-mm.bas $(CONFIG_MK) | $(BINDIR)
 	$(FBC) $(FBCFLAGS) -dll $< -p $(LIBDIR) -x $@
 else ifeq ($(TARGET_OS),linux)
-$(BINDIR)/libfbsound-$(BITS).so : $(SRCDIR)/fbsound.bas $(BUILD_DEPS) | $(BINDIR)
+$(BINDIR)/libfbsound-$(BITS).so : $(SRCDIR)/fbsound.bas $(BUILD_DEPS) $(COMMON_LIBS) $(LIBDIR)/libcsid.a | $(BINDIR)
 	$(FBC) $(FBCFLAGS) $(PICFLAGS) -dylib $< -p $(LIBDIR) -x $@
 
 $(BINDIR)/libfbsound-pipewire-$(BITS).so : $(SRCDIR)/plug-pipewire.bas $(BUILD_DEPS) | $(BINDIR)
