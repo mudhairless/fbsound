@@ -228,8 +228,13 @@ $(BINDIR)/libfbsound-alsa-$(BITS).so : $(SRCDIR)/plug-alsa.bas $(CONFIG_MK) | $(
 endif
 
 
+ifeq ($(TARGET_OS),linux)
 $(LIBDIR)/libcsidlight.o : $(CSIDDIR)/libcsidlight.cpp $(CSIDDIR)/libcsid.h $(CSIDDIR)/precalc.h $(CSIDDIR)/sidmemory.h $(CSIDDIR)/SIDConfig.h $(CONFIG_MK) | $(LIBDIR)
 	$(CXX) -O2 -fno-exceptions -fno-rtti -fPIC -c $< -o $@
+else ifeq ($(TARGET_OS),win32)
+$(LIBDIR)/libcsidlight.o : $(CSIDDIR)/libcsidlight.cpp $(CSIDDIR)/libcsid.h $(CSIDDIR)/precalc.h $(CSIDDIR)/sidmemory.h $(CSIDDIR)/SIDConfig.h $(CONFIG_MK) | $(LIBDIR)
+	$(CXX) -O2 -fno-exceptions -fno-rtti -c $< -o $@
+endif
 
 $(LIBDIR)/libcsid.a : $(LIBDIR)/libcsidlight.o | $(LIBDIR)
 	$(AR) rcs $@ $<
